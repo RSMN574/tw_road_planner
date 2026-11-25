@@ -1,6 +1,6 @@
 {
   "name": "bus-planner",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "private": true,
   "type": "module",
   "description": "台灣通 MaaS：全台 OSM 道路圖（轉向限制含時段、通行權四態、道路事件、TDX 即時路況）、全台多運具大眾運輸（台鐵、高鐵、捷運、輕軌、全台公車、公路客運、台灣好行；RAPTOR）、店家與停車／充電地點、可放大到 z21 的 2D／3D 地圖與 HMM 導航（零依賴；可獨立執行或掛進 server_2）",

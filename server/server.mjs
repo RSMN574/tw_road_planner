@@ -14,6 +14,8 @@ import { createStatic } from './static.mjs';
 import { createTdxProxy } from './tdx-proxy.mjs';
 import { createBackend } from './backend.mjs';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile as readFileP, writeFile as writeFileP, rename as renameP, readdir, rm } from 'node:fs/promises';
 
 // TDX token 從哪裡來：opts.getToken（外部提供，例如掛在 server_2 時讀它的 token.txt）＞ TDX_TOKEN_URL＋TDX_API_KEY
 export function tdxSource(cfg, opts = {}) {
@@ -108,6 +110,31 @@ export function createApp(cfg, opts = {}) {
     return h;
   };
 
+  // v1.21 低縮放層級（z ≤ 12）的地圖圖磚存到磁碟（CACHE_DIR/tiles/<道路圖版本>/z/x/y.json）：伺服器重啟、計算執行緒還在預熱時，第一次開網頁的全台／縣市圖磚不必等計算
+  // 這些層級的圖磚最貴（一張涵蓋很多道路）、數量少（全台 z12 約 2,000 張）；道路圖版本改了就用新的資料夾，舊的在新版第一次寫入時刪除
+  const tileDisk = (() => {
+    const root = path.join(cfg.cacheDir, 'tiles'), MAXZ = 12, cleaned = new Set();
+    const dirOf = ver => path.join(root, createHash('sha1').update(ver).digest('hex').slice(0, 12));
+    const fileOf = (ver, tm) => path.join(dirOf(ver), tm[1], tm[2], tm[3] + '.json');
+    return {
+      // 預先產生全台（含金門、馬祖）z5～maxZ 的圖磚：已經在磁碟上的略過；一次一張，使用者的請求可以插隊
+      async prefill(maxZ = 10) {
+        const ver = osmVer(); if (!ver) return { made: 0 }; let made = 0, have = 0; const t0 = Date.now(), lon2x = (lo, z) => Math.floor((lo + 180) / 360 * 2 ** z), lat2y = (la, z) => { const r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+        for (let z = 5; z <= Math.min(maxZ, MAXZ); z++) for (let x = lon2x(118.1, z); x <= lon2x(122.1, z); x++) for (let y = lat2y(26.5, z); y <= lat2y(21.8, z); y++) {
+          const tm = [null, String(z), String(x), String(y)]; if (await this.get(false, ver, tm)) { have++; continue; }
+          try { const raw = Buffer.from(JSON.stringify(await engine.osmTile({ z: tm[1], x: tm[2], y: tm[3] }))); this.put(false, ver, tm, raw); made++; } catch { /* 沒有道路的海面等：略過 */ }
+        }
+        return { made, have, ms: Date.now() - t0 };
+      },
+      async get(bld, ver, tm) { if (bld || !ver || +tm[1] > MAXZ) return null; try { return await readFileP(fileOf(ver, tm)); } catch { return null; } },
+      put(bld, ver, tm, raw) {
+        if (bld || !ver || +tm[1] > MAXZ || opts.noTileDisk) return; const f = fileOf(ver, tm), d = dirOf(ver);
+        (async () => {
+          if (!cleaned.has(d)) { cleaned.add(d); try { for (const x of await readdir(root)) if (path.join(root, x) !== d) await rm(path.join(root, x), { recursive: true, force: true }); } catch { /* 還沒有資料夾 */ } }
+          await mkdir(path.dirname(f), { recursive: true }); await writeFileP(f + '.tmp', raw); await renameP(f + '.tmp', f);
+        })().catch(() => { /* 唯讀或空間不足：只用記憶體快取 */ });
+      } };
+  })();
   const handler = async function (req, res) {
     const t0 = process.hrtime.bigint(), id = rid(), ip = clientIp(req, cfg.trustProxy); counters.requests++;
     for (const [k, v] of Object.entries({ ...security(req), ...corsHeaders(req), 'X-Request-Id': id })) res.setHeader(k, v);
@@ -127,7 +154,7 @@ export function createApp(cfg, opts = {}) {
         const ver = osmVer() + (bld ? '|b' + bv : ''), etag = `"${bld ? 'b' : 't'}${Buffer.from(ver).toString('base64url').slice(-16)}-${tm[1]}-${tm[2]}-${tm[3]}"`, key = (bld ? 'b|' : '') + ver + '|' + tm[1] + '/' + tm[2] + '/' + tm[3];
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=86400' }); return res.end(); }
         let t = tiles.get(key);
-        if (!t) { const raw = Buffer.from(JSON.stringify(await dedupe('tile|' + key, () => (bld ? engine.osmBuildingTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] })))); t = { raw }; tiles.set(key, t); }
+        if (!t) { const raw = await tileDisk.get(bld, ver, tm) || Buffer.from(JSON.stringify(await dedupe('tile|' + key, () => (bld ? engine.osmBuildingTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] })))); t = { raw }; tiles.set(key, t); tileDisk.put(bld, ver, tm, raw); }
         // 壓縮後的版本也快取（同一張圖磚很多人看）
         const ae = String(req.headers['accept-encoding'] || ''), enc = t.raw.length <= 1024 ? null : /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : null;
         if (enc && !t[enc]) t[enc] = enc === 'br' ? zlib.brotliCompressSync(t.raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : zlib.gzipSync(t.raw, { level: 6 });
@@ -162,6 +189,7 @@ export function createApp(cfg, opts = {}) {
       return fail(res, e, { requestId: id });
     }
   };
+  handler.tileDisk = tileDisk;
   handler.stat = stat; handler.tdx = tdx; handler.cache = cache; handler.tiles = tiles; handler.backend = engine;
   return handler;
 }
@@ -174,6 +202,7 @@ export async function start(cfg = readConfig({ WORKERS: '1', ...process.env })) 
     if (!o.loaded) { console.log(`   OSM 道路圖：${o.reason || '未載入'}`); return; }
     console.log(`✅ OSM 道路圖：${o.vertices.toLocaleString()} 頂點、${o.edges.toLocaleString()} 邊（資料時間 ${o.dataTimestamp || '—'}），${o.loadMs} ms${o.alt ? `；長距離加速（ALT）：${o.alt.join('、')}` : '；沒有地標表（長距離較慢）'}`);
     if (cfg.osm.warm.length) { const ms = await be.osmWarmup(cfg.osm.warm); console.log(`   OSM 預熱（${cfg.osm.warm.join('、')}）：${ms} ms`); }
+    const p = await handler.tileDisk.prefill(); if (p.made) console.log(`   全台低縮放圖磚預先產生：${p.made} 張（已有 ${p.have} 張），${p.ms} ms`);
   }).catch(e => console.error('❌ OSM 道路圖載入失敗：' + e.message));
   const server = cfg.tls ? https.createServer({ cert: readFileSync(cfg.tls.cert), key: readFileSync(cfg.tls.key) }, handler) : http.createServer(handler);
   server.requestTimeout = 60000; server.headersTimeout = 20000; server.keepAliveTimeout = 5000;

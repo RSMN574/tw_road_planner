@@ -146,15 +146,22 @@ export function loadOsm(cfg) {
 export const osmInfo = () => info;
 export function osmReloadIfChanged() { if (!cfgRef) return false; const s = fileSig(currentFiles(cfgRef)); if (s === sig) return false; loadOsm(cfgRef); return true; }
 // 預熱：建好常用運具的表（第一位使用者不用等 1～2 秒）
-export function osmWarmup(modes = []) {
+// v1.21：預熱拆成小步驟（warmSteps），由 backend 在計算執行緒閒置時一步一步送——預熱期間進來的圖磚、路線請求不用排在 30 秒的預熱後面
+export function warmSteps(modes = []) { return [...modes.filter(m => MODES[m]).map(m => 'mode:' + m), ...(modes.length ? ['index'] : []), 'events', 'flow', 'poi', 'transit']; }
+export function osmWarmStep(step) {
   if (!R) return 0; const t0 = Date.now();
-  for (const m of modes) { const k = MODES[m]; if (!k) continue; R.components(k); R.altFor(k); }
-  if (modes.length) { R.edgeIndex(); R.turnGeo(); }
-  try { const t = Date.now(), ok = transitPrepare(R); if (ok) console.log(`   大眾運輸轉乘預先建立：${Date.now() - t} ms`); } catch (e) { /* 沒有大眾運輸資料：第一次查詢時回 503 */ }
-  try { loadTraffic(); trafficOverlay(Date.now()); } catch { /* 沒有道路事件 */ }
-  try { const t = Date.now(), F = loadFlow(); if (F.sections) console.log(`   即時路況：${F.sections.length} 個路段、對應 ${F.match.arcSec.size} 段有向邊，${Date.now() - t} ms`); } catch (e) { console.warn('   即時路況載入失敗：' + e.message); }
-  try { if (pFile && !P) { const t = Date.now(); needPoi(); console.log(`   店家地點索引：${P.n} 筆${P.D.placesStats ? `（含 TDX 停車場 ${P.D.placesStats.tdxParking}、充電站 ${P.D.placesStats.tdxCharging}）` : ''}，${Date.now() - t} ms`); } } catch (e) { console.warn('   店家地點載入失敗：' + e.message); }
+  try {
+    if (step.startsWith('mode:')) { const k = MODES[step.slice(5)]; if (k) { R.components(k); R.altFor(k); } }
+    else if (step === 'index') { R.edgeIndex(); R.turnGeo(); }
+    else if (step === 'transit') { const ok = transitPrepare(R); if (ok) console.log(`   大眾運輸轉乘預先建立：${Date.now() - t0} ms`); }
+    else if (step === 'events') { loadTraffic(); trafficOverlay(Date.now()); }
+    else if (step === 'flow') { const F = loadFlow(); if (F.sections) console.log(`   即時路況：${F.sections.length} 個路段、對應 ${F.match.arcSec.size} 段有向邊，${Date.now() - t0} ms`); }
+    else if (step === 'poi') { if (pFile && !P) { needPoi(); console.log(`   店家地點索引：${P.n} 筆${P.D.placesStats ? `（含 TDX 停車場 ${P.D.placesStats.tdxParking}、充電站 ${P.D.placesStats.tdxCharging}）` : ''}，${Date.now() - t0} ms`); } }
+  } catch (e) { if (step === 'flow') console.warn('   即時路況載入失敗：' + e.message); /* 其他：沒有資料時第一次查詢再處理 */ }
   return Date.now() - t0;
+}
+export function osmWarmup(modes = []) {
+  if (!R) return 0; const t0 = Date.now(); for (const s of warmSteps(modes)) osmWarmStep(s); return Date.now() - t0;
 }
 const need = () => { if (!R) throw new ApiError(503, 'OSM_NOT_LOADED', info.reason || '伺服器沒有載入 OSM 道路圖'); };
 const num = (v, name, lo, hi) => { const x = Number(v); if (!Number.isFinite(x) || x < lo || x > hi) throw new ApiError(400, 'BAD_PARAM', `${name} 需要介於 ${lo}～${hi} 的數字`, { got: v ?? null }); return x; };

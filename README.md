@@ -2,6 +2,8 @@
 
 以**全台 OpenStreetMap 道路圖**與**交通部 TDX 資料**為基礎的地圖系統：汽機車／腳踏車／步行路線、全台多運具大眾運輸、即時路況、店家與停車／充電地點、手機 GPS 導航。伺服器零依賴（只需要 Node.js），網頁由伺服器提供。
 
+> **完整技術介紹**（架構、圖論模型與保存格式、路徑演算法、RAPTOR、導航演算法、即時資料、效能）：[docs/TECHNICAL_OVERVIEW.md](docs/TECHNICAL_OVERVIEW.md)
+
 > **v1.18.0 起只剩全台 OSM 道路圖**：舊的台中本機路網（瀏覽器載入 `data/graph/*.json`、前端路線演算法、本機公車／捷運／YouBike 檔、營運規劃、前端 TDX 設定）已全部移除，詳見文末〈v1.18.0〉。文件中 v1.17 以前的章節是當時的開發紀錄，提到的本機路網功能已不存在。
 
 ## 能做什麼
@@ -632,3 +634,9 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - **API**：`/api/v1/osm/route` 每條路線多了 `speedLimits`（`table` 去重後的速限、`seg` 每段的索引、`version`）；`/api/v1/osm/nearest` 多了 `speedLimit`（順向、逆向）。
 - **實測（全台資料）**：台中車站→新竹 101.6 km：官方 70.5%、OSM 19.8%、未知 9.8%（有些路段 OSM 標 110、官方 100，採官方）；台中車站→逢甲 8.3 km：OSM 27.1%、未知 72.9%；台北車站→台北 101 7.2 km：OSM 58.7%、法定 14.2%、未知 27.1%。全台道路長度只有 5.7% 有 OSM 速限標籤、官方速限只有國道，所以**大部分道路會顯示「速限未知」**。導航面板用瀏覽器裡模擬的 GPS 驗證（台中，40 與 80 km/h）：速度、路名、速限未知、速限 50（OSM）與 3 秒後的超速提醒都正確；**實機 GPS 沒有測過**。
 - 新增：`server/osm/speed-limit.mjs`、`tools/osm/osm-speedlimits.mjs`、`js/speed-meter.js`、`test/speed-limit.mjs`。
+
+## v1.21.0：載入速度
+
+- 伺服器重啟後第一次開網頁：全台圖磚原本要等 18～27 秒（約 30 秒的預熱是單一工作，圖磚請求排在後面），現在約 0.2 秒。作法：預熱拆成小步驟、計算執行緒閒置才送下一步；z≤12 的圖磚存到 `CACHE_DIR/tiles/<道路圖版本>/`；預熱後預先產生全台 z5～z10（302 張、2.2 秒、1.3 MB）。
+- 網頁打包去掉整行註解與 CSS 註解：389 KB → 340 KB（br 傳輸 92 KB）。
+- 新增 [docs/TECHNICAL_OVERVIEW.md](docs/TECHNICAL_OVERVIEW.md)：完整技術介紹。

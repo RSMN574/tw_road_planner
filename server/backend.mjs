@@ -66,7 +66,9 @@ export function workerBackend(cfg, { size = 1, timeoutMs = 60000, quiet = !cfg.l
     osmInfo: () => osmInfo,
     osmLoad: async c => { cfgRef = c || cfgRef; osmWanted = true; if (!osmInfo.loaded) osmInfo = { loaded: false, loading: true }; let first = null; for (const w of workers) { const r = await send(w, 'osmLoad', cfgRef, 0); if (!first) first = r; } osmInfo = first || { loaded: false }; return osmInfo; },
     osmReloadIfChanged: async () => { if (!osmWanted) return false; const r = await send(workers[0], 'osmReloadIfChanged', null, 0); if (!r) return false; for (const w of workers.slice(1)) await send(w, 'osmLoad', cfgRef, 0); osmInfo = r; return true; },
-    osmWarmup: async m => Math.max(0, ...(await Promise.all(workers.map(w => send(w, 'osmWarmup', m || [], 0))))),
+    // v1.21 預熱：拆成小步驟，執行緒閒置（沒有排隊的請求）時才送下一步——預熱期間的圖磚、路線請求優先處理，不用等 30 秒
+    osmWarmup: async m => { const t0 = Date.now(), steps = osm.warmSteps(m || []), idle = w => new Promise(r => { const k = () => (closed || w.busy === 0 ? r() : setTimeout(k, 25)); k(); });
+      await Promise.all(workers.map(async w => { for (const s of steps) { await idle(w); if (closed) return; await send(w, 'osmWarmStep', s, 0).catch(() => {}); } })); return Date.now() - t0; },
     _workers: workers
   };
   for (const op of OSM_OPS) be[op] = async q => { if (!osmInfo.loaded) throw new ApiError(503, 'OSM_NOT_LOADED', osmInfo.reason || 'OSM 道路圖尚未載入'); return send(pick(), op, q); };
