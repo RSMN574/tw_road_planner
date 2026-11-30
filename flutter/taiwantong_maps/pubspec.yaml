@@ -1,0 +1,18 @@
+name: taiwantong_maps
+description: 台灣通地圖 Flutter 套件——用法與 google_maps_flutter 相同（TaiwantongMap、Marker、Polyline、Polygon、Circle、CameraUpdate、Controller），地圖資料來自台灣通伺服器（OpenStreetMap、交通部 TDX）。
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  webview_flutter: ^4.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0

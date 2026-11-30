@@ -24,6 +24,7 @@ export const State = {
   roadNameToNodes: new Map(),
   fromPoint: null,
   toPoint: null,
+  via: [], viaDone: 0, viaPending: false,          // v1.14 途經點（via.js）：清單、導航中已經過幾個、下一個選到的點是否當途經點
   mode: 'from',
   loaded: false,
   edgeIdToNodes: new Map(),
@@ -31,7 +32,7 @@ export const State = {
   edgeIdToRoadNames: new Map(),
   gridIndex: null,
   GRID: 0.005,
-  coordType: 'unknown',
+  coordType: 'wgs84',          // v1.18：世界座標＝經緯度（只有全台 OSM 道路圖）
   view: { tx: 0, ty: 0, scale: 1 },
   base: null,
   currentRoute: null,
