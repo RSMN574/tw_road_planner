@@ -2,7 +2,7 @@
 //   node bus-planner/test/server2-mount.mjs
 // 檢查：原本的路由行為不變、/bus-planner/ 底下的網頁／API／TDX 代理都正常、bus-planner 的請求不吃掉原本的限流額度與 body
 // v1.18：舊的台中路網已移除（不再提供 data/、舊 API 回 410）；這裡不放 OSM 圖檔，OSM API 回 503
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,7 @@ await new Promise(r => tdx.listen(0, '127.0.0.1', r));
 Object.assign(process.env, { TOKEN_FILE: T + '/token.txt', BUS_PLANNER_DATA_DIR: T, BUS_PLANNER_CACHE_DIR: T + '/cache', BUS_PLANNER_TDX_UPSTREAM: `http://127.0.0.1:${tdx.address().port}`, API_KEY: 'k' });
 async function boot(extra = {}) {
   Object.assign(process.env, extra);
-  const { createApp } = await import(APP + '?v=' + Math.random()); const s = createApp().listen(0); await new Promise(r => s.once('listening', r));
+  const { createApp } = await import(pathToFileURL(APP).href + '?v=' + Math.random()); const s = createApp().listen(0); await new Promise(r => s.once('listening', r));
   const B = `http://127.0.0.1:${s.address().port}`; for (let i = 0; i < 50; i++) { const h = await (await fetch(B + '/bus-planner/api/v1/health')).json(); if (h.data.osm && !h.data.osm.loading) break; await new Promise(r => setTimeout(r, 50)); }
   return { s, B };
 }

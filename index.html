@@ -109,6 +109,32 @@
   </div>
 </div>
 
+<script>
+// 啟動看門狗：程式沒有跑起來（例如舊版 Service Worker 給了新舊混在一起的 js、載入失敗）就不要永遠停在「連線中」，提供清除快取重新載入
+(function () {
+  var shown = false;
+  function fail(why) {
+    if (shown || window.__twBooted) return; shown = true;
+    var ph = document.getElementById('placeholder'); if (!ph) return;
+    ph.style.display = ''; ph.hidden = false;
+    ph.innerHTML = '<div class="icon">⚠️</div><div>網頁程式沒有正常啟動' + (why ? '（' + why + '）' : '') + '</div>' +
+      '<div style="font-size:12px;opacity:.7">可能是瀏覽器保留了舊版本的檔案</div>' +
+      '<button id="bootReset" type="button" style="margin-top:10px;padding:6px 14px;font-size:14px">清除快取並重新載入</button>';
+    document.getElementById('bootReset').onclick = function () {
+      var jobs = [];
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+      if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+      Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+    };
+  }
+  window.addEventListener('error', function (e) {
+    var t = e.target; if (window.__twBooted) return;
+    if (t && t.tagName === 'SCRIPT') setTimeout(function () { fail('程式檔載入失敗'); }, 500);
+    else if (e.error) setTimeout(function () { fail(String(e.message || e.error).slice(0, 80)); }, 500);
+  }, true);
+  setTimeout(function () { fail('載入逾時'); }, 25000);
+})();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
