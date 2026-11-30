@@ -640,3 +640,12 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - 伺服器重啟後第一次開網頁：全台圖磚原本要等 18～27 秒（約 30 秒的預熱是單一工作，圖磚請求排在後面），現在約 0.2 秒。作法：預熱拆成小步驟、計算執行緒閒置才送下一步；z≤12 的圖磚存到 `CACHE_DIR/tiles/<道路圖版本>/`；預熱後預先產生全台 z5～z10（302 張、2.2 秒、1.3 MB）。
 - 網頁打包去掉整行註解與 CSS 註解：389 KB → 340 KB（br 傳輸 92 KB）。
 - 新增 [docs/TECHNICAL_OVERVIEW.md](docs/TECHNICAL_OVERVIEW.md)：完整技術介紹。
+
+## v1.22.0：地圖資訊（水系、綠地、鐵路、界線、地名）與 Google Maps 相容的 SDK
+
+- **地圖增加的資訊**（`server/osm/basemap.mjs`、`tools/osm/osm-basemap.mjs`、`js/basemap.js`）：海與陸地（OSM 海岸線接成 707 個島）、湖泊與水庫、河流、綠地（公園、森林、草地、農地等依類別上色）、台鐵與高鐵、捷運與輕軌（用 OSM 路線的官方顏色，地下段虛線）、縣市與鄉鎮界、縣市／鄉鎮／村里／聚落名稱、車站、地標（景點、博物館、大學、醫院、機場）。依縮放層級顯示，標籤與路名一起避讓。圖層選單可關閉。全台擷取 50 秒、28.4 MB（193,463 個圖徵、341 萬個點）；新的圖磚 API `GET /api/v1/osm/base/{z}/{x}/{y}.json`（伺服器記憶體＋磁碟快取，z5～z10 預先產生）。
+- **JavaScript SDK**（`sdk/v1/maps.js`，伺服器網址 `/sdk/v1/maps.js`）：`taiwantong.maps` 與 Google Maps JavaScript API 相同的類別與方法——`Map`、`Marker`、`InfoWindow`、`Polyline`、`Polygon`、`Circle`、`Rectangle`、`OverlayView`、`LatLng`、`LatLngBounds`、`event`、`DirectionsService`／`DirectionsRenderer`（開車、機車、腳踏車、步行、大眾運輸）、`Geocoder`、`TrafficLayer`、`geometry.spherical`／`encoding`。零依賴、Canvas 繪圖。範例 `/sdk/v1/demo.html`。
+- **Flutter 套件**（`flutter/taiwantong_maps/`）：與 `google_maps_flutter` 相同的 `TaiwantongMap`（`initialCameraPosition`、`markers`、`polylines`、`polygons`、`circles`、`onMapCreated`、`onTap`…）、`Marker`、`InfoWindow`、`BitmapDescriptor`、`CameraUpdate`、Controller（`animateCamera`、`getVisibleRegion`…），另有路線規劃、地點搜尋、目前位置、即時路況。`import 'package:taiwantong_maps/google_maps_compat.dart'` 可以直接用 `GoogleMap`、`GoogleMapController` 這兩個名稱。內部用 WebView 載入 `/sdk/v1/embed.html`。
+- 說明文件：[docs/MAP_SDK.md](docs/MAP_SDK.md)（支援的 API、與 Google 不同的地方、Android／iOS 設定、訊息格式）。
+- **驗證**：瀏覽器實測 SDK 範例頁（標記、資訊視窗、多邊形、圓、台北車站→台北 101 開車 6.9 公里 20 分鐘、捷運淡水信義線 24 分鐘）與 `embed.html` 的訊息（init、setMarkers 增刪改、getVisibleRegion、animateCamera 範圍、route 8.3 公里、未知方法回錯誤）。Flutter 套件：`flutter analyze` 沒有問題、`flutter test` 12 項通過；**沒有在實機或模擬器上跑過**（WebView 需要裝置）。
+- 修正：SDK 範例頁不會再被網頁的 Service Worker 快取成 index.html（`/sdk/` 不攔截）；SDK 檔案改成 no-cache＋ETag。底圖線段裁切改用 Liang–Barsky（兩端都在圖磚外的長直線段也會畫出）。

@@ -18,6 +18,7 @@ import { mapEvents, overlayAt, eventActive } from './traffic/events.mjs';
 import { buildSections, matchSections, levelTables, liveBySection, flowOverlay, mergeOverlays, routeFlow, simplify as flowSimplify, LV, LV_LABEL } from './traffic/flow.mjs';
 import { readGz, STATIC_FILE, LIVE_FILE } from './traffic/flow-sync.mjs';
 import { createSpeedLimits } from './osm/speed-limit.mjs';
+import { readBasemap, indexBasemap, basemapTile } from './osm/basemap.mjs';
 
 // ---------- 道路事件（v1.11；tools/traffic-sync.mjs 寫到 CACHE_DIR/traffic/events.json）----------
 let traffic = { events: [], fetchedAt: null, sig: '', injected: false }, ovCache = { key: '', v: null };
@@ -133,13 +134,14 @@ export function loadOsm(cfg) {
   R = new OsmRouter(G, { alt });
   const man = existsSync(f.manifest) ? JSON.parse(readFileSync(f.manifest, 'utf8')) : {};
   sig = fileSig(f); B = null; P = null; SL = null; slFile = path.join(path.dirname(f.graph), 'speed-extra.json'); pFile = existsSync(f.poi) ? f.poi : null;   // 店家地點：預熱時載入（沒預熱就第一次查詢時；約 2 秒、堆積約 115 MB）
-  bFile = existsSync(f.buildings) ? f.buildings : null;   // 建築檔第一次用到時才載入（約 70 MB）
+  bFile = existsSync(f.buildings) ? f.buildings : null; BM = null; bmFile = existsSync(path.join(path.dirname(f.graph), 'osm-basemap.twbm')) ? path.join(path.dirname(f.graph), 'osm-basemap.twbm') : null;   // v1.22 底圖資訊：第一次用到時才載入（約 30 MB）   // 建築檔第一次用到時才載入（約 70 MB）
   const bRep = bFile && existsSync(path.join(path.dirname(f.graph), 'buildings-report.json')) ? JSON.parse(readFileSync(path.join(path.dirname(f.graph), 'buildings-report.json'), 'utf8')) : null;
   info = { loaded: true, dir: path.relative(cfg.dataDir, path.dirname(f.graph)).split(path.sep).join('/'), vertices: G.V.n, edges: G.E.n, ways: G.W.n, dataTimestamp: f.current.dataTimestamp || G.header?.replication?.timestamp || null,
     builtAt: f.current.builtAt || man.builtAt || null, source: man.source || null, sourceMd5: man.sourceMd5 || null, sourceMd5Verified: !!man.sourceMd5Verified, alt: altInfo, modes: Object.keys(MODES).filter(m => m !== 'foot'), loadMs: Date.now() - t0,
     version: `${f.current.dir}|${f.current.builtAt || ''}`,
     flow: (() => { const F = FL; return F.sections ? { available: F.states.size > 0, sections: F.sections.length, fetchedAt: F.fetchedAt ? new Date(F.fetchedAt).toISOString() : null } : { available: false }; })(),
     poi: pFile ? { available: true, version: String(Math.round(statSync(pFile).mtimeMs)) + (plSig ? '+' + plSig : ''), tdxPlaces: P && P.D.placesStats ? P.D.placesStats : null } : { available: false, reason: '沒有 osm-poi.json.gz；用 npm run osm:poi 建立' },
+    basemap: basemapInfo(),
     buildings: bFile ? { available: true, count: bRep ? bRep.count : null, heightSourcePct: bRep ? bRep.heightSourcePct : null, version: String(Math.round(statSync(bFile).mtimeMs)), minZoom512: 15 } : { available: false, reason: '沒有 osm-buildings.twbld；用 npm run osm:buildings 建立' } };
   return info;
 }
@@ -264,6 +266,15 @@ export function mergeLegs(legs) {
 }
 
 // ---------- 建築圖磚（z 是 512 像素圖磚的層級，≥ 15）----------
+// ---------- v1.22 底圖資訊（osm/basemap.mjs）：陸地、水域、河流、綠地、鐵路、行政區界、地名、車站、地標 ----------
+let BM = null, bmFile = null;
+export const basemapInfo = () => (bmFile ? { available: true, version: String(Math.round(statSync(bmFile).mtimeMs)) } : { available: false, reason: '沒有底圖資訊（npm run osm:basemap）' });
+export function osmBaseTile(q) {
+  need(); const z = num(q.z, 'z', 0, 20) | 0, x = num(q.x, 'x', 0, 2 ** z - 1) | 0, y = num(q.y, 'y', 0, 2 ** z - 1) | 0;
+  if (!bmFile) throw new ApiError(404, 'NO_BASEMAP', '伺服器沒有底圖資訊（npm run osm:basemap）');
+  if (!BM) BM = indexBasemap(readBasemap(bmFile));
+  return basemapTile(BM, z, x, y);
+}
 export function osmBuildingTile(q) {
   need(); const z = num(q.z, 'z', 0, 20) | 0, x = num(q.x, 'x', 0, 2 ** z - 1) | 0, y = num(q.y, 'y', 0, 2 ** z - 1) | 0;
   if (!bFile) throw new ApiError(404, 'NO_BUILDINGS', '伺服器沒有建築資料（npm run osm:buildings）');

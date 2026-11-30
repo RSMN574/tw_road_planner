@@ -12,6 +12,7 @@ import { getMode, getVehicleKey, osmLimitAt, speedLimitText } from './vehicle.js
 import { clientToWorld, fitBase, labelBBox, placeLabels, render, resetView, scheduleRender, screenToWorld, unrotate, worldToScreen } from './render-core.js';
 import { ZOOM, currentZoom, metersPerPixel, syncMapUi, visibleFlatQuad } from './map-view.js';
 import { drawBuildings } from './osm-buildings.js';
+import { basemapLabelSvg, basemapPalette, drawBasemap, drawRailOver } from './basemap.js';
 
 // ---------- 狀態 ----------
 export const osmOn = () => !!(State.osm && State.osm.avail);
@@ -279,7 +280,9 @@ export function drawOsmBase() {
     if (arrowOn && r.ow) osmArrows(r, arrows);
     if (best && bl > 60) labels.push({ x: best[0], y: best[1] + 4, text: r.name, segLen: bl + (OSM_ORDER.indexOf(r.hw) * 20), bbox: labelBBox(best[0], best[1] + 4, r.name) });
   }
-  let h = '<g id="osmBase">' + drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: 'base', view: v });
+  // v1.22 底圖資訊：海、陸地、綠地、水域、河流、行政區界畫在道路下面；鐵路與捷運畫在道路上面；地名、車站、地標和路名一起避讓
+  const bo = { z, x0, x1, y0, y1, dz, W, H, dark: PAL.dark, ver: ((S.info && S.info.version) || '') + '|' + ((S.info && S.info.basemap && S.info.basemap.version) || '') };
+  let h = '<g id="osmBase">' + drawBasemap({ ...bo, phase: 'under' }) + drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: 'base', view: v });
   const keys = Object.keys(paths), keyOrder = k => { const [hw, px] = k.split('|'); return OSM_ORDER.indexOf(hw) * 1000 + (px ? +px : 0); };
   keys.sort((a, b) => keyOrder(a) - keyOrder(b));
   for (const pass of [0, 1]) for (const k of keys) {                                   // 第 0 輪：外框（灰），第 1 輪：道路顏色
@@ -288,10 +291,12 @@ export function drawOsmBase() {
     h += `<path d="${ps.join('')}" fill="none" stroke="${st[0]}" stroke-width="${wpx.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${OSM_DASH[hw] ? ` stroke-dasharray="${OSM_DASH[hw]}"` : ''}/>`;
   }
   if (arrows.length) h += `<path d="${arrows.join('')}" fill="none" stroke="${PAL.arrow}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>`;
+  h += drawRailOver(bo);
   h += drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: '3d' });
   const byName = new Map(); for (const c of labels) { const o = byName.get(c.text); if (!o || c.segLen > o.segLen) byName.set(c.text, c); }   // 雙向分隔的道路是兩條 way：同名只標一次
   const fs = Number.isFinite(dz) && dz >= 18 ? 13 : 11;
-  for (const c of placeLabels([...byName.values()], Number.isFinite(dz) && dz >= 17 ? 30 : 18)) h += `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${PAL.label}" stroke="${PAL.halo}" stroke-width="3" paint-order="stroke">${esc(c.text)}</text>`;
+  const BP = basemapPalette(PAL.dark), cands = [...drawBasemap({ ...bo, phase: 'labels' }), ...byName.values()];
+  for (const c of placeLabels(cands, (Number.isFinite(dz) && dz >= 17 ? 30 : 18) + 40)) h += c.bm ? basemapLabelSvg(c, BP) : `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${PAL.label}" stroke="${PAL.halo}" stroke-width="3" paint-order="stroke">${esc(c.text)}</text>`;
   h += drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: 'labels' });
   if (S.inspect) { const [ix, iy] = worldToScreen(S.inspect[0], S.inspect[1]); h += `<circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="6" fill="#f59e0b" stroke="#fff" stroke-width="2"/>`; }
   h += '</g>';

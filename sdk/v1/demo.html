@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣通地圖 SDK 範例</title>
+<style>html,body{margin:0;height:100%;font:14px sans-serif}#map{position:absolute;inset:0 0 0 0}#bar{position:absolute;z-index:5;left:10px;top:10px;background:#fff;padding:8px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.3)}#bar button{margin:2px}</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="bar"><button id="route">台北車站 → 台北 101（開車）</button><button id="mrt">大眾運輸</button><button id="traffic">即時路況</button><span id="out"></span></div>
+<script src="maps.js"></script>
+<script>
+// 與 Google Maps JavaScript API 相同的寫法：把 google.maps 換成 taiwantong.maps
+const map = new taiwantong.maps.Map(document.getElementById('map'), { center: { lat: 25.0418, lng: 121.5413 }, zoom: 14 });
+const station = new taiwantong.maps.Marker({ position: { lat: 25.0478, lng: 121.5170 }, map, title: '台北車站', label: 'A' });
+const info = new taiwantong.maps.InfoWindow({ content: '<b>台北車站</b><br>台鐵、高鐵、捷運' });
+station.addListener('click', () => info.open({ anchor: station, map }));
+new taiwantong.maps.Circle({ center: { lat: 25.0336, lng: 121.5646 }, radius: 300, map, fillColor: '#EA4335', strokeColor: '#EA4335' });
+new taiwantong.maps.Polygon({ paths: [{ lat: 25.0362, lng: 121.5181 }, { lat: 25.0362, lng: 121.5222 }, { lat: 25.0331, lng: 121.5222 }, { lat: 25.0331, lng: 121.5181 }], map, fillColor: '#34A853', strokeColor: '#34A853' });
+map.addListener('click', e => { document.getElementById('out').textContent = ` 點了 ${e.latLng.toUrlValue(5)}`; });
+const ds = new taiwantong.maps.DirectionsService(), dr = new taiwantong.maps.DirectionsRenderer({ map });
+document.getElementById('route').onclick = async () => { const r = await ds.route({ origin: { lat: 25.0478, lng: 121.5170 }, destination: '台北101', travelMode: taiwantong.maps.TravelMode.DRIVING }); dr.setDirections(r); const leg = r.routes[0].legs[0]; document.getElementById('out').textContent = ` ${leg.distance.text}、${leg.duration.text}`; };
+document.getElementById('mrt').onclick = async () => { const r = await ds.route({ origin: { lat: 25.0478, lng: 121.5170 }, destination: { lat: 25.0336, lng: 121.5646 }, travelMode: 'TRANSIT' }); dr.setDirections(r); document.getElementById('out').textContent = ` ${r.routes[0].summary}、${r.routes[0].legs[0].duration.text}`; };
+let tl = null; document.getElementById('traffic').onclick = () => { if (tl) { tl.setMap(null); tl = null; } else { tl = new taiwantong.maps.TrafficLayer(); tl.setMap(map); } };
+</script>
+</body>
+</html>

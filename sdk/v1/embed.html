@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>台灣通地圖</title>
+<style>html,body,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#F2EFE9}</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="maps.js"></script>
+<script>
+// embed.html — 給 App（Flutter taiwantong_maps 套件、Android／iOS WebView）嵌入的地圖頁
+// App → 地圖：呼叫 window.twBridge.handle(JSON 字串)，格式 { id?, method, args }；有 id 的會回一個 { event: 'response', id, result | error }
+// 地圖 → App：呼叫 JavaScript 通道 TaiwantongChannel.postMessage(JSON 字串)（Flutter webview_flutter 的 JavaScriptChannel；沒有通道時改用 window.parent.postMessage）
+(function () {
+  'use strict';
+  const M = taiwantong.maps, q = new URLSearchParams(location.search);
+  const send = o => { const s = JSON.stringify(o); if (window.TaiwantongChannel && window.TaiwantongChannel.postMessage) window.TaiwantongChannel.postMessage(s); else if (window.parent !== window) window.parent.postMessage(s, '*'); };
+  const ll = p => (p ? { lat: p.lat(), lng: p.lng() } : null);
+  let map = null, traffic = null, myLoc = null, myAcc = null;
+  const markers = new Map(), infos = new Map(), polylines = new Map(), polygons = new Map(), circles = new Map();
+  const camera = () => ({ target: ll(map.getCenter()), zoom: map.getZoom() });
+  // 依 id 增刪改：items＝[{ id, ... }]；make(item) 建新的；update(obj, item) 改既有的
+  function sync(store, items, make, update) {
+    const keep = new Set();
+    for (const it of items || []) { keep.add(it.id); const o = store.get(it.id); if (o) update(o, it); else store.set(it.id, make(it)); }
+    for (const [id, o] of store) if (!keep.has(id)) { o.setMap(null); store.delete(id); const iw = infos.get(id); if (iw) { iw.close(); infos.delete(id); } }
+  }
+  const icon = m => (m.icon && m.icon.url ? { url: m.icon.url, scaledSize: m.icon.width ? new M.Size(m.icon.width, m.icon.height) : undefined, anchor: m.icon.anchorX != null ? new M.Point(m.icon.anchorX, m.icon.anchorY) : undefined } : m.icon && m.icon.circle ? { path: M.SymbolPath.CIRCLE, scale: m.icon.circle.radius || 6, fillColor: m.icon.circle.color || '#4285F4', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 } : undefined);
+  const markerOpts = m => ({ position: m.position, title: m.title || (m.infoWindow && m.infoWindow.title) || '', label: m.label || undefined, icon: icon(m), color: m.color || undefined, draggable: !!m.draggable, visible: m.visible !== false, zIndex: m.zIndex || 0, opacity: m.alpha ?? 1, clickable: m.consumeTapEvents !== false });
+  function makeMarker(m) {
+    const k = new M.Marker({ ...markerOpts(m), map });
+    k.addListener('click', () => { send({ event: 'markerTap', markerId: m.id }); const iw = m.infoWindow && (m.infoWindow.title || m.infoWindow.snippet); if (iw) showInfo(m.id); });
+    k.addListener('dragend', e => send({ event: 'markerDragEnd', markerId: m.id, position: ll(e.latLng) }));
+    k._twData = m; return k;
+  }
+  function showInfo(id) {
+    const k = markers.get(id); if (!k) return; const m = k._twData, w = m.infoWindow || {}; let iw = infos.get(id);
+    const div = document.createElement('div'); div.innerHTML = `<b>${esc(w.title || '')}</b>${w.snippet ? `<div style="color:#5f6368">${esc(w.snippet)}</div>` : ''}`; div.style.cursor = 'pointer';
+    div.addEventListener('click', () => send({ event: 'infoWindowTap', markerId: id }));
+    if (!iw) { iw = new M.InfoWindow({ content: div }); infos.set(id, iw); } else iw.setContent(div);
+    iw.open({ map, anchor: k });
+  }
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const lineOpts = p => ({ path: p.points, strokeColor: p.color || '#1A73E8', strokeOpacity: p.opacity ?? 1, strokeWeight: p.width ?? 4, visible: p.visible !== false, zIndex: p.zIndex || 0, clickable: p.consumeTapEvents !== false, icons: p.dashed ? [{ icon: { strokeOpacity: 1 }, repeat: '10px' }] : undefined });
+  const polyOpts = p => ({ paths: [p.points, ...(p.holes || [])], strokeColor: p.strokeColor || '#1A73E8', strokeWeight: p.strokeWidth ?? 2, strokeOpacity: 1, fillColor: p.fillColor || '#1A73E8', fillOpacity: p.fillOpacity ?? 0.3, visible: p.visible !== false, zIndex: p.zIndex || 0 });
+  const circOpts = c => ({ center: c.center, radius: c.radius, strokeColor: c.strokeColor || '#1A73E8', strokeWeight: c.strokeWidth ?? 2, fillColor: c.fillColor || '#1A73E8', fillOpacity: c.fillOpacity ?? 0.25, visible: c.visible !== false, zIndex: c.zIndex || 0 });
+  function setCamera(a, animate) {
+    if (a.bounds) { map.fitBounds(new M.LatLngBounds(a.bounds.southwest, a.bounds.northeast), a.padding ?? 40); return; }
+    if (a.zoomBy != null) { map.setZoom(map.getZoom() + a.zoomBy); return; }
+    if (a.target && animate && a.zoom == null) { map.panTo(a.target); return; }
+    if (a.zoom != null) map.setZoom(a.zoom); if (a.target) (animate ? map.panTo(a.target) : map.setCenter(a.target));
+  }
+  const H = {
+    init(a) {
+      map = new M.Map(document.getElementById('map'), { center: a.target || { lat: 23.7, lng: 121 }, zoom: a.zoom ?? 8, theme: a.theme || 'light', zoomControl: a.zoomControls !== false, gestureHandling: a.gestures === false ? 'none' : 'auto', minZoom: a.minZoom, maxZoom: a.maxZoom, apiBase: a.apiBase || undefined });
+      map.addListener('click', e => send({ event: 'tap', latLng: ll(e.latLng) }));
+      map.addListener('rightclick', e => send({ event: 'longPress', latLng: ll(e.latLng) }));
+      map.addListener('dragstart', () => send({ event: 'cameraMoveStarted' }));
+      let t = 0; map.addListener('bounds_changed', () => { const n = performance.now(); if (n - t > 100) { t = n; send({ event: 'cameraMove', position: camera() }); } });
+      map.addListener('idle', () => send({ event: 'cameraIdle', position: camera() }));
+      if (a.traffic) H.setTrafficEnabled({ enabled: true });
+      return camera();
+    },
+    setMarkers(a) { sync(markers, a.markers, makeMarker, (k, m) => { k.setOptions(markerOpts(m)); k._twData = m; }); },
+    setPolylines(a) { sync(polylines, a.polylines, p => { const o = new M.Polyline({ ...lineOpts(p), map }); o.addListener('click', () => send({ event: 'polylineTap', polylineId: p.id })); return o; }, (o, p) => o.setOptions(lineOpts(p))); },
+    setPolygons(a) { sync(polygons, a.polygons, p => { const o = new M.Polygon({ ...polyOpts(p), map }); o.addListener('click', () => send({ event: 'polygonTap', polygonId: p.id })); return o; }, (o, p) => o.setOptions(polyOpts(p))); },
+    setCircles(a) { sync(circles, a.circles, c => { const o = new M.Circle({ ...circOpts(c), map }); o.addListener('click', () => send({ event: 'circleTap', circleId: c.id })); return o; }, (o, c) => o.setOptions(circOpts(c))); },
+    moveCamera(a) { setCamera(a, false); }, animateCamera(a) { setCamera(a, true); },
+    getVisibleRegion() { const b = map.getBounds(); return { southwest: ll(b.getSouthWest()), northeast: ll(b.getNorthEast()) }; },
+    getZoomLevel() { return map.getZoom(); }, getCameraPosition() { return camera(); },
+    getScreenCoordinate(a) { const p = map._toPx(new M.LatLng(a)); return { x: Math.round(p[0]), y: Math.round(p[1]) }; },
+    getLatLng(a) { return ll(map._fromPx(a.x, a.y)); },
+    showInfoWindow(a) { showInfo(a.markerId); }, hideInfoWindow(a) { const iw = infos.get(a.markerId); if (iw) iw.close(); }, isInfoWindowShown(a) { const iw = infos.get(a.markerId); return !!(iw && iw.getMap()); },
+    setTheme(a) { map.setOptions({ theme: a.theme }); },
+    setTrafficEnabled(a) { if (a.enabled && !traffic) { traffic = new M.TrafficLayer(); traffic.setMap(map); } else if (!a.enabled && traffic) { traffic.setMap(null); traffic = null; } },
+    // 目前位置：由 App 用原生定位（例如 geolocator）推進來，不在 WebView 裡要定位權限
+    setMyLocation(a) {
+      if (!a || a.lat == null) { if (myLoc) { myLoc.setMap(null); myAcc.setMap(null); myLoc = myAcc = null; } return; }
+      if (!myLoc) { myAcc = new M.Circle({ center: a, radius: a.accuracy || 20, strokeWeight: 0, fillColor: '#4285F4', fillOpacity: 0.15, clickable: false, map }); myLoc = new M.Marker({ position: a, icon: { path: M.SymbolPath.CIRCLE, scale: 7, fillColor: '#4285F4', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }, clickable: false, zIndex: 999, map }); }
+      else { myLoc.setPosition(a); myAcc.setCenter(a); myAcc.setRadius(a.accuracy || 20); }
+    },
+    async route(a) { const r = await new M.DirectionsService().route({ origin: a.origin, destination: a.destination, waypoints: (a.waypoints || []).map(location => ({ location })), travelMode: a.travelMode || 'DRIVING' });
+      return r.routes.map(x => ({ points: x.overview_path.map(ll), distanceM: x.legs[0].distance.value, durationS: x.legs[0].duration.value, summary: x.summary, steps: x.legs[0].steps.map(s => ({ instructions: s.instructions, distanceM: s.distance ? s.distance.value : null, location: ll(s.start_location) })) })); },
+    async geocode(a) { const r = await new M.Geocoder().geocode(a.location ? { location: a.location } : { address: a.address }); return r.results.slice(0, 10).map(x => ({ name: x.name || x.formatted_address, address: x.formatted_address, location: ll(x.geometry.location), placeId: x.place_id })); }
+  };
+  window.twBridge = {
+    async handle(json) {
+      let msg; try { msg = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; }
+      try { const f = H[msg.method]; if (!f) throw new Error('不支援的方法：' + msg.method); if (!map && msg.method !== 'init') throw new Error('地圖尚未初始化');
+        const result = await f(msg.args || {}); if (msg.id != null) send({ event: 'response', id: msg.id, result: result === undefined ? null : result }); }
+      catch (e) { if (msg.id != null) send({ event: 'response', id: msg.id, error: e.message || String(e) }); }
+    }
+  };
+  window.addEventListener('message', e => { if (typeof e.data === 'string' && e.data.indexOf('"method"') > 0) window.twBridge.handle(e.data); });
+  // 網址參數可以直接初始化（瀏覽器測試用）：embed.html?lat=25.04&lng=121.51&zoom=15
+  if (q.has('lat')) H.init({ target: { lat: +q.get('lat'), lng: +q.get('lng') }, zoom: +(q.get('zoom') || 14), theme: q.get('theme') || 'light' });
+  send({ event: 'ready', sdk: M.version });
+})();
+</script>
+</body>
+</html>

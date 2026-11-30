@@ -31,4 +31,5 @@ mkdirSync('dist', { recursive: true }); writeFileSync('dist/index.html', html);
 import { cpSync, existsSync } from 'node:fs';
 for (const f of ['sw.js', 'manifest.webmanifest']) if (existsSync(f)) cpSync(f, `dist/${f}`);
 if (existsSync('icons')) cpSync('icons', 'dist/icons', { recursive: true });
+if (existsSync('sdk')) cpSync('sdk', 'dist/sdk', { recursive: true });   // v1.22 地圖 SDK（給台灣通 App 與其他網頁使用；不打包進 index.html）
 console.log(`dist/index.html 已產生：${order.length} 個模組，${(html.length / 1024).toFixed(0)} KB`);

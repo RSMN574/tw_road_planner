@@ -2,7 +2,7 @@
 // 策略：頁面（導航請求）網路優先、失敗用快取；js/css/圖示 stale-while-revalidate；data/*.json 同樣 SWR（大檔，失敗不影響使用）；
 // 跨網域（TDX、代理）與非 GET 一律不攔截——即時資料絕不從快取回放，離線時前端會明確顯示「離線」。
 // 伺服器 API（api/v1/…）不攔截（路線、健康狀態每次都問伺服器）；只有 OSM 地圖圖磚（網址帶圖檔版本）快取優先，最多留 TILE_MAX 張，離線時看過的地圖仍可顯示
-const VERSION = 'taiwantong-v1.18.0', CORE = `${VERSION}-core`, RUNTIME = `${VERSION}-rt`, TILES = `${VERSION}-tiles`, TILE_MAX = 3000;
+const VERSION = 'taiwantong-v1.22.0', CORE = `${VERSION}-core`, RUNTIME = `${VERSION}-rt`, TILES = `${VERSION}-tiles`, TILE_MAX = 3000;
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CORE).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting())); });
@@ -25,7 +25,8 @@ async function trimTiles(cache) { if (trimming) return; trimming = true; try { c
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (/\/api\/v1\/osm\/tiles\//.test(url.pathname)) { e.respondWith(tile(req)); return; }
+  if (/\/sdk\//.test(url.pathname)) return;                                      // v1.22 地圖 SDK 不屬於這個網頁：不攔截（也不能把 SDK 範例頁存成 index.html）
+  if (/\/api\/v1\/osm\/(tiles|base)\//.test(url.pathname)) { e.respondWith(tile(req)); return; }   // 道路與底圖資訊圖磚（網址帶版本）
   if (/\/api\//.test(url.pathname)) return;                                      // 其他 API：一律走網路
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CORE).then(x => x.put('index.html', c)).catch(() => {}); return r; })

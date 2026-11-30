@@ -1,6 +1,6 @@
 # 台灣通（bus-planner）完整技術介紹
 
-版本 v1.21.0（2026-11-25）。本文件說明整個系統的架構、資料、圖論模型與保存格式、道路與大眾運輸的路徑演算法、導航演算法、即時資料、地圖呈現與效能設計。所有數字除非另外註明，都是在本機以 2026-11-17 的全台 OSM 資料與真實 TDX 資料量測。
+版本 v1.22.0（2026-11-30）。本文件說明整個系統的架構、資料、圖論模型與保存格式、道路與大眾運輸的路徑演算法、導航演算法、即時資料、地圖呈現與效能設計。所有數字除非另外註明，都是在本機以 2026-11-17 的全台 OSM 資料與真實 TDX 資料量測。
 
 ---
 
@@ -194,6 +194,7 @@ uint32 表頭長度（little-endian）
 | `osm-buildings.twbld` | `TWBLD1` 二進位：外框、高度與高度來源（OSM height／樓層×3 m／推估） |
 | `osm-poi.json.gz` | gzip JSON：名稱、類別、座標、營業時間、品牌… |
 | `speed-extra.json` | way id → 時段速限、可變速限、建議速限、各車道、依標誌登錄 |
+| `osm-basemap.twbm` | v1.22 底圖資訊（`TWBM1`：圖徵的種類、子類、等級、名稱、點序列；陸地、水域、綠地、河流、鐵路、界線、地名、車站、地標），載入後建 0.05 度格網 |
 | `.cache/transit/transfers.json.gz` | 轉乘結果快取（鍵含資料版本與演算法版本） |
 | `.cache/traffic/flow-match.json` | 路況路段 → OSM 有向邊的對應快取（鍵含道路圖版本與路段資料簽章） |
 | `.cache/tiles/<版本雜湊>/z/x/y.json` | v1.21：z≤12 的地圖圖磚（見 §16） |
@@ -342,6 +343,12 @@ TDX 停車 v1、充電樁 v1 併入地點搜尋，與 OSM 同地點去重（60 m
 - z≥12：用路段格網取邊；z6～11：只取主要道路（粗格網）；依縮放層級篩選看得到的道路類別、依 way 分組、Douglas–Peucker 簡化。
 - 回應帶 OSM 版本；ETag＋`Cache-Control: max-age=86400`；記憶體 LRU（600 張）＋br／gzip 壓縮結果快取；z≤12 另存磁碟（§16）。
 - 建築圖磚（z≥15）：外框與高度來源。
+
+### 12.1b 底圖資訊圖磚（v1.22，`osm/basemap.mjs`）
+- 擷取：三趟讀 PBF；海岸線與多邊形 relation 的 outer 依端點 node id 接成環（`joinRings`），接不成環的海岸線只當線畫。
+- 圖磚：格網找候選圖徵 → 依縮放層級篩選（面太小略過）→ Douglas–Peucker 簡化 → 面用 Sutherland–Hodgman、線用 Liang–Barsky 裁切到圖磚（含 64 單位邊界）→ 量化成 Web Mercator 圖磚座標（0～4096 整數）。
+- 網頁：海（底色）→ 陸地 → 綠地 → 水域 → 河流 → 界線 → 道路 → 鐵路與捷運 → 標籤（地名、車站、地標與路名一起用 placeLabels 避讓）。
+- 對外 SDK（`sdk/v1/maps.js`）用 Canvas 2D 畫同樣的圖磚：每張圖磚解碼成圖磚座標的 Path2D，畫的時候只換 transform；語法與 Google Maps JavaScript API 相同，Flutter 套件透過 WebView 使用（見 docs/MAP_SDK.md）。
 
 ### 12.2 瀏覽器繪圖
 - 全部是 **SVG**。世界座標＝經緯度；`worldToScreen` 以 `State.view`（平移、縮放）換算；完整重畫時所有元素收進 `<g id="scene">` 並記下當時視角 `drawnView`。

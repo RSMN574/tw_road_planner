@@ -12,7 +12,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.webmanifest': 'application/manifest+json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.bin': 'application/octet-stream' };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg', '.txt', '.bin']);
 const MEM_LIMIT = 8 * 1024 * 1024;            // 8 MB 以下：記憶體壓縮快取；以上：磁碟 gzip 快取
-const WEB_OK = /^(index\.html|sw\.js|manifest\.webmanifest|(css|js|icons)\/[\w.\-\/]+)$/;   // 網頁白名單
+const WEB_OK = /^(index\.html|sw\.js|manifest\.webmanifest|(css|js|icons)\/[\w.\-\/]+|sdk\/v1\/[\w.\-]+\.(js|html))$/;   // 網頁白名單（v1.22：地圖 SDK sdk/v1/maps.js、embed.html、demo.html）
 export function createStatic({ staticDir, cacheDir, memLimit = MEM_LIMIT }) {
   const mem = new Map(), disk = new Map(), building = new Map();
   mkdirSync(cacheDir, { recursive: true });
@@ -28,7 +28,7 @@ export function createStatic({ staticDir, cacheDir, memLimit = MEM_LIMIT }) {
     return { full, rel: p, kind: 'web' };
   }
   function cacheControl(f) {
-    if (/^(index\.html|sw\.js|manifest\.webmanifest)$/.test(f.rel)) return 'no-cache';   // 入口與 Service Worker 不能被長期快取
+    if (/^(index\.html|sw\.js|manifest\.webmanifest|sdk\/)/.test(f.rel)) return 'no-cache';   // 入口、Service Worker、地圖 SDK 不能被長期快取（用 ETag 驗證，沒變就 304）
     if (f.rel.startsWith('icons/')) return 'public, max-age=604800';
     return 'public, max-age=3600';
   }

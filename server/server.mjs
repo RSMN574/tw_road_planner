@@ -35,6 +35,7 @@ export function createApp(cfg, opts = {}) {
   // 路線的出發時間：沒給或 now → 換成 5 分鐘一格的時間（時段條件的轉向限制會依時間不同；快取鍵要含時間）
   const slot = q => (q.depart === undefined || q.depart === '' || q.depart === 'now' ? { ...q, depart: String(Math.floor(Date.now() / 300e3) * 300e3) } : q);
   const osmVer = () => (engine.osmInfo ? engine.osmInfo().version || '' : '');
+  const baseVer = () => { const i = engine.osmInfo ? engine.osmInfo() : null; return i && i.basemap && i.basemap.version ? i.basemap.version : ''; };
   let liveFn = null, liveTried = false;
   const placesLive = async () => { if (liveFn || liveTried) return liveFn; liveTried = true; try { const { resolveToken } = await import('../tools/_tdx.mjs'), tk = opts.placesFetch ? { getToken: true } : resolveToken(); if (!tk.getToken) return null;
     const { createLive } = await import('./places/tdx-places.mjs'), fetchJson = opts.placesFetch || (await import('./transit/snapshot.mjs')).createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: tk.getToken });
@@ -114,21 +115,24 @@ export function createApp(cfg, opts = {}) {
   // 這些層級的圖磚最貴（一張涵蓋很多道路）、數量少（全台 z12 約 2,000 張）；道路圖版本改了就用新的資料夾，舊的在新版第一次寫入時刪除
   const tileDisk = (() => {
     const root = path.join(cfg.cacheDir, 'tiles'), MAXZ = 12, cleaned = new Set();
-    const dirOf = ver => path.join(root, createHash('sha1').update(ver).digest('hex').slice(0, 12));
-    const fileOf = (ver, tm) => path.join(dirOf(ver), tm[1], tm[2], tm[3] + '.json');
+    // 資料夾＝道路圖版本；底圖資訊（v1.22）放在裡面的 base-<底圖版本>/，兩種圖磚共用同一個版本資料夾（清理舊版本時不會互刪）
+    const dirOf = () => path.join(root, createHash('sha1').update(osmVer()).digest('hex').slice(0, 12));
+    const fileOf = (kind, tm) => path.join(dirOf(), ...(kind === 'base' ? ['base-' + createHash('sha1').update(baseVer()).digest('hex').slice(0, 8)] : []), tm[1], tm[2], tm[3] + '.json');
+    const usable = (kind, tm) => kind !== 'buildings' && osmVer() && +tm[1] <= MAXZ && (kind !== 'base' || baseVer());
     return {
-      // 預先產生全台（含金門、馬祖）z5～maxZ 的圖磚：已經在磁碟上的略過；一次一張，使用者的請求可以插隊
+      // 預先產生全台（含金門、馬祖）z5～maxZ 的道路圖磚與底圖資訊圖磚：已經在磁碟上的略過；一次一張，使用者的請求可以插隊
       async prefill(maxZ = 10) {
-        const ver = osmVer(); if (!ver) return { made: 0 }; let made = 0, have = 0; const t0 = Date.now(), lon2x = (lo, z) => Math.floor((lo + 180) / 360 * 2 ** z), lat2y = (la, z) => { const r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+        if (!osmVer()) return { made: 0 }; let made = 0, have = 0; const t0 = Date.now(), lon2x = (lo, z) => Math.floor((lo + 180) / 360 * 2 ** z), lat2y = (la, z) => { const r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
         for (let z = 5; z <= Math.min(maxZ, MAXZ); z++) for (let x = lon2x(118.1, z); x <= lon2x(122.1, z); x++) for (let y = lat2y(26.5, z); y <= lat2y(21.8, z); y++) {
-          const tm = [null, String(z), String(x), String(y)]; if (await this.get(false, ver, tm)) { have++; continue; }
-          try { const raw = Buffer.from(JSON.stringify(await engine.osmTile({ z: tm[1], x: tm[2], y: tm[3] }))); this.put(false, ver, tm, raw); made++; } catch { /* 沒有道路的海面等：略過 */ }
+          const tm = [null, String(z), String(x), String(y)];
+          for (const kind of ['tiles', 'base']) { if (!usable(kind, tm)) continue; if (await this.get(kind, tm)) { have++; continue; }
+            try { const raw = Buffer.from(JSON.stringify(await (kind === 'base' ? engine.osmBaseTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] }))); this.put(kind, tm, raw); made++; } catch { /* 沒有資料：略過 */ } }
         }
         return { made, have, ms: Date.now() - t0 };
       },
-      async get(bld, ver, tm) { if (bld || !ver || +tm[1] > MAXZ) return null; try { return await readFileP(fileOf(ver, tm)); } catch { return null; } },
-      put(bld, ver, tm, raw) {
-        if (bld || !ver || +tm[1] > MAXZ || opts.noTileDisk) return; const f = fileOf(ver, tm), d = dirOf(ver);
+      async get(kind, tm) { if (!usable(kind, tm)) return null; try { return await readFileP(fileOf(kind, tm)); } catch { return null; } },
+      put(kind, tm, raw) {
+        if (!usable(kind, tm) || opts.noTileDisk) return; const f = fileOf(kind, tm), d = dirOf();
         (async () => {
           if (!cleaned.has(d)) { cleaned.add(d); try { for (const x of await readdir(root)) if (path.join(root, x) !== d) await rm(path.join(root, x), { recursive: true, force: true }); } catch { /* 還沒有資料夾 */ } }
           await mkdir(path.dirname(f), { recursive: true }); await writeFileP(f + '.tmp', raw); await renameP(f + '.tmp', f);
@@ -146,15 +150,16 @@ export function createApp(cfg, opts = {}) {
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
       // ---- OSM 地圖圖磚：/api/v1/osm/tiles/{z}/{x}/{y}.json（瀏覽器可快取；版本改了 ETag 就變）----
       // v1.11：建築 /api/v1/osm/buildings/{z}/{x}/{y}.json（同樣的快取方式；z 是 512 像素圖磚的層級，≥ 15）
-      const tm0 = /^\/api\/v1\/osm\/(tiles|buildings)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.json$/.exec(p), bld = !!tm0 && tm0[1] === 'buildings', tm = tm0 && [tm0[0], tm0[2], tm0[3], tm0[4]];
+      // v1.22：底圖資訊 /api/v1/osm/base/{z}/{x}/{y}.json（陸地、水域、綠地、鐵路、界線、地名…；256 像素圖磚的 z）
+      const tm0 = /^\/api\/v1\/osm\/(tiles|buildings|base)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.json$/.exec(p), kind = tm0 ? tm0[1] : null, bld = kind === 'buildings', tm = tm0 && [tm0[0], tm0[2], tm0[3], tm0[4]];
       if (tm) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '圖磚只接受 GET');
         limitTile(ip);
         const bv = bld && engine.osmInfo && engine.osmInfo().buildings ? engine.osmInfo().buildings.version || '' : '';
-        const ver = osmVer() + (bld ? '|b' + bv : ''), etag = `"${bld ? 'b' : 't'}${Buffer.from(ver).toString('base64url').slice(-16)}-${tm[1]}-${tm[2]}-${tm[3]}"`, key = (bld ? 'b|' : '') + ver + '|' + tm[1] + '/' + tm[2] + '/' + tm[3];
+        const ver = osmVer() + (bld ? '|b' + bv : kind === 'base' ? '|bm' + baseVer() : ''), etag = `"${kind[0]}${createHash('sha1').update(ver).digest('base64url').slice(0, 12)}-${tm[1]}-${tm[2]}-${tm[3]}"`, key = kind[0] + '|' + ver + '|' + tm[1] + '/' + tm[2] + '/' + tm[3];
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=86400' }); return res.end(); }
         let t = tiles.get(key);
-        if (!t) { const raw = await tileDisk.get(bld, ver, tm) || Buffer.from(JSON.stringify(await dedupe('tile|' + key, () => (bld ? engine.osmBuildingTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] })))); t = { raw }; tiles.set(key, t); tileDisk.put(bld, ver, tm, raw); }
+        if (!t) { const raw = await tileDisk.get(kind, tm) || Buffer.from(JSON.stringify(await dedupe('tile|' + key, () => (bld ? engine.osmBuildingTile : kind === 'base' ? engine.osmBaseTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] })))); t = { raw }; tiles.set(key, t); tileDisk.put(kind, tm, raw); }
         // 壓縮後的版本也快取（同一張圖磚很多人看）
         const ae = String(req.headers['accept-encoding'] || ''), enc = t.raw.length <= 1024 ? null : /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : null;
         if (enc && !t[enc]) t[enc] = enc === 'br' ? zlib.brotliCompressSync(t.raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : zlib.gzipSync(t.raw, { level: 6 });
