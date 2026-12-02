@@ -56,7 +56,7 @@ function poSuggest(result, data, which, q) {
 // 完整清單（Enter、查看全部）：最多 30 筆
 function poFull(q) {
   const to = poId('to'); if (to) to.blur(); poS.category = null; poS.openNow = false; const my = ++poS.seq;
-  poiSearch(q, { limit: 30 }).then(d => { if (my === poS.seq) poShowList(d, q); }).catch(err => { if (my === poS.seq) { poS.list = []; poS.title = `「${q}」`; poS.data = null; document.body.classList.add('poi-mode'); poRenderList(); const b = poId('poiList'); if (b) b.insertAdjacentHTML('beforeend', `<p class="ds-muted">${esc(err.message)}</p>`); sheetTo('half'); } });
+  poiSearch(q, { limit: 50 }).then(d => { if (my === poS.seq) poShowList(d, q); }).catch(err => { if (my === poS.seq) { poS.list = []; poS.title = `「${q}」`; poS.data = null; document.body.classList.add('poi-mode'); poRenderList(); const b = poId('poiList'); if (b) b.insertAdjacentHTML('beforeend', `<p class="ds-muted">${esc(err.message)}</p>`); sheetTo('half'); } });
 }
 function poShowList(data, q, sel = -1) {
   poS.data = data; poS.list = data.results || []; poS.q = q; poS.category = data.mode === 'category' ? data.category : poS.category; poS.sel = -1;
@@ -74,7 +74,7 @@ function poRenderList() {
   box.innerHTML = head + note + `<ol class="po-list" role="listbox" aria-label="搜尋結果">` + L.map((r, i) => `<li role="option" aria-selected="${i === poS.sel}" class="po-row${i === poS.sel ? ' sel' : ''}" data-i="${i}">
     <span class="po-num">${i + 1}</span><span class="po-t"><b>${esc(poName(r))}</b><small>${esc(r.categoryLabel)}${poDist(r) ? '・' + poDist(r) : ''} ${poBadge(r)}</small>${poPlace(r) ? `<small class="po-addr">${esc(poPlace(r))}</small>` : ''}${r.moreSameName ? `<small class="po-more">附近還有 ${r.moreSameName} 家同名</small>` : ''}${r.liveIds ? `<small class="po-live" data-ids="${esc(r.liveIds.join(','))}" data-kind="${r.category}">${poLiveText(r.liveIds, r.category)}</small>` : ''}</span>
     <button type="button" class="po-go" data-go="${i}" aria-label="設為目的地：${esc(poName(r))}">${icon('route', 20)}<span>路線</span></button></li>`).join('') + '</ol>' +
-    `<p class="ds-muted po-src">資料：© OpenStreetMap contributors（ODbL）${L.some(r => r.source === 'TDX') ? '・停車場與充電站：交通部 TDX' : ''}・沒有評分與評論</p>`;
+    `<p class="ds-muted po-src">資料：© OpenStreetMap contributors（ODbL）${L.some(r => r.source === 'TDX') ? '・部分地點：交通部 TDX（停車場、充電站、觀光署餐飲旅宿景點）' : ''}・沒有評分與評論</p>`;
   poRefreshLive();
 }
 
@@ -108,7 +108,7 @@ function poPaintLive() { for (const e of document.querySelectorAll('.po-live[dat
 
 async function poRerun() {
   const my = ++poS.seq; let d;
-  try { d = await poiSearch(poS.category && poS.data && poS.data.mode === 'category' ? '' : poS.q, { category: poS.data && poS.data.mode === 'category' ? poS.category : null, openNow: poS.openNow, limit: 30 }); }
+  try { d = await poiSearch(poS.category && poS.data && poS.data.mode === 'category' ? '' : poS.q, { category: poS.data && poS.data.mode === 'category' ? poS.category : null, openNow: poS.openNow, limit: 50 }); }
   catch (e) { const box = poId('poiList'); if (box && my === poS.seq) box.insertAdjacentHTML('beforeend', `<div class="ds-state ds-error" role="alert">${icon('warn', 28)}<p>${esc(e.message)}</p></div>`); return; }
   if (my !== poS.seq) return; const keep = poS.title; poShowList(d, poS.q); poS.title = keep; poRenderList();
 }
@@ -116,7 +116,7 @@ export function poiCategory(code, label) {
   const to = poId('to'); if (to) { to.value = label; to.blur(); } const r = poId('toResult'); if (r) r.innerHTML = '';
   poS.category = code; poS.openNow = false; const my = ++poS.seq; poS.q = label;
   const box = poId('poiList'); document.body.classList.add('poi-mode'); if (box) box.innerHTML = `<div class="po-head"><b>${esc(label)}・附近</b></div><div class="ds-cards"><div class="ds-route ds-skel"><i></i><i></i><i></i></div></div>`; sheetTo('half');
-  poGet('search', { category: code, limit: 30, near: (c => (c ? `${c[0].toFixed(5)},${c[1].toFixed(5)}` : ''))(poCenter()) })
+  poGet('search', { category: code, limit: 50, near: (c => (c ? `${c[0].toFixed(5)},${c[1].toFixed(5)}` : ''))(poCenter()) })
     .then(d => { if (my === poS.seq) poShowList(d, label); })
     .catch(e => { if (my === poS.seq && box) box.innerHTML = `<div class="po-head"><b>${esc(label)}</b><button type="button" class="ds-icon-btn" data-po-close="1" aria-label="關閉">${icon('close', 20)}</button></div><div class="ds-state ds-error" role="alert">${icon('warn', 28)}<p>${esc(e.code === 'NO_POI' ? '伺服器沒有店家地點資料' : e.message)}</p></div>`; });
 }
@@ -193,14 +193,16 @@ function poCardHtml(card, r, d) {
     if (t.description && t.description !== t.parkingRate && t.description !== t.fare) rows.push(`<p class="ds-muted">${esc(t.description)}</p>`);
     if (t.restriction) rows.push(`<p class="ds-muted">限制：${esc(t.restriction)}</p>`);
     if (t.location) rows.push(`<p class="ds-muted">${esc(t.location)}</p>`);
-    if (!t.liveAvailable) rows.push(`<p class="ds-muted">${t.kind === 'parking' ? '這個縣市沒有提供即時剩餘車位' : '沒有即時充電槍狀態'}</p>`);
+    if (!t.liveAvailable && t.kind !== 'tourism') rows.push(`<p class="ds-muted">${t.kind === 'parking' ? '這個縣市沒有提供即時剩餘車位' : '沒有即時充電槍狀態'}</p>`);
   }
+  const tu = d && d.tourism;                                                               // v1.23：OSM 地點補上觀光署的介紹與營業時間
+  if (tu) { if (tu.serviceTime) rows.push(`<p class="ds-muted">營業時間（觀光署）：${esc(tu.serviceTime)}</p>`); if (tu.description) rows.push(`<p class="ds-muted">${esc(tu.description)}</p>`); }
   const web = d && d.website && poSafeUrl(d.website); if (web) rows.push(`<p>${icon('globe', 16)} <a href="${esc(web)}" target="_blank" rel="noopener noreferrer">${esc(web.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 40))}</a></p>`);
   card.innerHTML = `<div class="ds-ev-h"><span class="po-c-title"><b>${esc(poName(r))}</b><small>${esc(r.categoryLabel)}${poDist(r) ? '・' + poDist(r) : ''}${r.nameEn && r.nameEn !== r.name ? '・' + esc(r.nameEn) : ''}</small></span><button type="button" class="ds-icon-btn" data-po-cclose="1" aria-label="關閉">${icon('close', 20)}</button></div>
     ${rows.join('')}<div class="po-c-more">${d ? '' : '<p class="ds-muted">載入詳細資料…</p>'}</div>
     <div class="po-c-act">${State.viaPending ? `<button type="button" class="ds-btn-1" data-po-as="via">${icon('pin', 18)} 加入途經點</button>` : `<button type="button" class="ds-btn-1" data-po-as="to">${icon('flag', 18)} 設為目的地</button>`}<button type="button" class="ds-btn-2" data-po-as="from">${icon('locate', 18)} 設為起點</button></div>
     ${State.toPoint && !State.viaPending ? `<button type="button" class="ds-btn-2 po-via" data-po-as="via">${icon('pin', 18)} 加入途經點（${(State.via || []).length}/5）</button>` : ''}
-    <p class="ds-muted po-src">資料：${d && d.tdx ? esc(d.source) + (d.osm ? '（位置：© OpenStreetMap contributors）' : '') : '© OpenStreetMap contributors（ODbL）'}${d && d.osm ? `・<a href="${esc(d.osm.url)}" target="_blank" rel="noopener noreferrer">在 OSM 查看／修正</a>` : ''}</p>`;
+    <p class="ds-muted po-src">資料：${d && d.tdx ? esc(d.source) + (d.osm ? '（位置：© OpenStreetMap contributors）' : '') : '© OpenStreetMap contributors（ODbL）'}${d && d.tourism ? '・介紹：' + esc(d.tourism.source) : ''}${d && d.osm ? `・<a href="${esc(d.osm.url)}" target="_blank" rel="noopener noreferrer">在 OSM 查看／修正</a>` : ''}</p>`;
   card.dataset.id = r.id; card._po = r; if (r.liveIds) poRefreshLive();
 }
 function poSetAs(r, which) {

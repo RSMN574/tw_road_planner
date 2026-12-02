@@ -41,7 +41,7 @@ export const placesAgeMs = dir => { const f = path.join(dir, STATIC_FILE); retur
 
 // 靜態資料 → 地點紀錄（與 osm-poi 同樣的欄位，另加 ext：來源、即時資料的代碼、費率等）
 export function placesToRecords(S) {
-  const R = { id: [], name: [], en: [], brand: [], alt: [], cat: [], lat: [], lon: [], addr: [], hours: [], phone: [], web: [], level: [], area: [], ext: [] };
+  const R = { id: [], name: [], en: [], brand: [], alt: [], cat: [], lat: [], lon: [], addr: [], hours: [], phone: [], web: [], level: [], area: [], cuis: [], ext: [] };
   const push = (o) => { for (const k of Object.keys(R)) R[k].push(o[k] ?? (k === 'area' ? 0 : k === 'ext' ? null : '')); };
   const addr = a => (typeof a === 'string' ? a : a && typeof a === 'object' ? [a.City, a.Town, a.Road, a.Section, a.Lane, a.Alley, a.No].filter(Boolean).join('') : '');
   for (const [auth, rows] of Object.entries(S.parking || {})) for (const x of rows) {

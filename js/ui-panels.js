@@ -34,7 +34,8 @@ export function stepText(s) {
   if (s.turnType === 'ferry') return `${fmtDist(s.distanceFromPrev)} ⛴ 搭乘渡輪 ${esc(s.roadName || '')}${s.spd ? ` <small style="color:#64748b">（${esc(s.spd)}）</small>` : ''}`;
   const d = s.dir === 'left' ? '左' : '右';
   const act = { straight: '直行', slight: `微${d}轉`, turn: `${d}轉`, sharp: `急${d}轉`, uturn: '迴轉' }[s.turnType];
-  return `${fmtDist(s.distanceFromPrev)} ${act} ${esc(s.roadName)}${s.spd ? ` <small style="color:#64748b">（${esc(s.spd)}）</small>` : ''}`;
+  const ts = s.twoStage === 'yes' ? ' <b class="two-stage">機車兩段式左轉</b>' : s.twoStage === 'maybe' ? ' <small class="two-stage">（可能需兩段式左轉，依現場標誌）</small>' : '';
+  return `${fmtDist(s.distanceFromPrev)} ${act} ${esc(s.roadName)}${ts}${s.spd ? ` <small style="color:#64748b">（${esc(s.spd)}）</small>` : ''}`;
 }
 
 export function renderSteps() {

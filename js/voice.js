@@ -11,7 +11,7 @@ export const VoiceTemplates = {
     if (st.turnType === 'waypoint') return `抵達途經點${st.wp ? ' ' + st.wp : ''}`;
     if (st.turnType === 'ferry') return '搭乘渡輪';
     const d = st.dir === 'left' ? '左' : st.dir === 'right' ? '右' : '';
-    switch (st.turnType) { case 'uturn': return '迴轉'; case 'sharp': return `向${d || '右'}後方轉彎`; case 'slight': return `稍微向${d || '右'}轉`; case 'turn': return `${d || '右'}轉`; default: return '直行'; }
+    switch (st.turnType) { case 'uturn': return '迴轉'; case 'sharp': return `向${d || '右'}後方轉彎`; case 'slight': return `稍微向${d || '右'}轉`; case 'turn': return st.twoStage === 'yes' && d === '左' ? '兩段式左轉' : `${d || '右'}轉`; default: return '直行'; }
   },
   road(st) { return st.roadName ? `進入${st.roadName}` : ''; },
   ahead(st, d) { if (st.turnType === 'waypoint') return `前方${this.dist(d)}，即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? `前方${this.dist(d)}，即將抵達目的地` : `前方${this.dist(d)}，${this.action(st)}${st.roadName ? '，' + this.road(st) : ''}`; },

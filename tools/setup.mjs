@@ -108,7 +108,8 @@ else if (await ask({ key: 'transit', text: '同步全台大眾運輸（台鐵、
   run(process.execPath, ['tools/transit-sync.mjs', '--city', 'all', '--operators', 'TRTC,NTMC,TYMC,KRTC,TMRT,KLRT,NTDLRT,NTALRT', '--rail', 'TRA,THSR', '--extras'], { retry: 'npm run transit:sync -- --city all --operators TRTC,NTMC,TYMC,KRTC,TMRT,KLRT,NTDLRT,NTALRT --rail TRA,THSR --extras' });
   run(process.execPath, ['tools/traffic-sync.mjs'], { retry: 'npm run traffic:sync' });
   run(process.execPath, ['tools/traffic-flow-sync.mjs'], { retry: 'npm run traffic:flow' });
-  run(process.execPath, ['tools/places-sync.mjs'], { retry: 'npm run places:sync' }); done.push('TDX 同步（大眾運輸、道路事件、即時路況、停車場與充電站）');
+  run(process.execPath, ['tools/places-sync.mjs'], { retry: 'npm run places:sync' });
+  run(process.execPath, ['tools/tourism-sync.mjs'], { retry: 'npm run tourism:sync' }); done.push('TDX 同步（大眾運輸、道路事件、即時路況、停車場與充電站、觀光餐飲旅宿景點）');
 } else { info('略過'); skipped.push('TDX 同步'); }
 
 // ---------- 7. 測試 ----------
