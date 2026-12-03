@@ -13,6 +13,7 @@ import { readBuildings, buildingTile, SRC as BLD_SRC } from './osm/buildings.mjs
 import { loadPois, searchPois, nearbyPois, poiDetail, findPoi } from './osm/poi.mjs';
 import { CATEGORIES as POI_CATS } from './osm/poi-categories.mjs';
 import { readPlacesStatic, STATIC_FILE as PLACES_FILE } from './places/tdx-places.mjs';
+import { readTourism, TOURISM_FILE } from './places/tdx-tourism.mjs';
 import { transitConfigure, transitPlan, transitStatus, transitPrepare, transitStops, transitStop, transitRoute } from './transit-engine.mjs';
 import { mapEvents, overlayAt, eventActive } from './traffic/events.mjs';
 import { buildSections, matchSections, levelTables, liveBySection, flowOverlay, mergeOverlays, routeFlow, simplify as flowSimplify, LV, LV_LABEL } from './traffic/flow.mjs';
@@ -140,7 +141,7 @@ export function loadOsm(cfg) {
     builtAt: f.current.builtAt || man.builtAt || null, source: man.source || null, sourceMd5: man.sourceMd5 || null, sourceMd5Verified: !!man.sourceMd5Verified, alt: altInfo, modes: Object.keys(MODES).filter(m => m !== 'foot'), loadMs: Date.now() - t0,
     version: `${f.current.dir}|${f.current.builtAt || ''}`,
     flow: (() => { const F = FL; return F.sections ? { available: F.states.size > 0, sections: F.sections.length, fetchedAt: F.fetchedAt ? new Date(F.fetchedAt).toISOString() : null } : { available: false }; })(),
-    poi: pFile ? { available: true, version: String(Math.round(statSync(pFile).mtimeMs)) + (plSig ? '+' + plSig : ''), tdxPlaces: P && P.D.placesStats ? P.D.placesStats : null } : { available: false, reason: '沒有 osm-poi.json.gz；用 npm run osm:poi 建立' },
+    poi: pFile ? { available: true, version: String(Math.round(statSync(pFile).mtimeMs)) + (plSig && plSig !== '|' ? '+' + plSig : ''), tdxPlaces: P && P.D.placesStats ? P.D.placesStats : null, tdxTourism: P && P.D.tourismStats ? P.D.tourismStats : null } : { available: false, reason: '沒有 osm-poi.json.gz；用 npm run osm:poi 建立' },
     basemap: basemapInfo(),
     buildings: bFile ? { available: true, count: bRep ? bRep.count : null, heightSourcePct: bRep ? bRep.heightSourcePct : null, version: String(Math.round(statSync(bFile).mtimeMs)), minZoom512: 15 } : { available: false, reason: '沒有 osm-buildings.twbld；用 npm run osm:buildings 建立' } };
   return info;
@@ -158,7 +159,7 @@ export function osmWarmStep(step) {
     else if (step === 'transit') { const ok = transitPrepare(R); if (ok) console.log(`   大眾運輸轉乘預先建立：${Date.now() - t0} ms`); }
     else if (step === 'events') { loadTraffic(); trafficOverlay(Date.now()); }
     else if (step === 'flow') { const F = loadFlow(); if (F.sections) console.log(`   即時路況：${F.sections.length} 個路段、對應 ${F.match.arcSec.size} 段有向邊，${Date.now() - t0} ms`); }
-    else if (step === 'poi') { if (pFile && !P) { needPoi(); console.log(`   店家地點索引：${P.n} 筆${P.D.placesStats ? `（含 TDX 停車場 ${P.D.placesStats.tdxParking}、充電站 ${P.D.placesStats.tdxCharging}）` : ''}，${Date.now() - t0} ms`); } }
+    else if (step === 'poi') { if (pFile && !P) { needPoi(); console.log(`   店家地點索引：${P.n} 筆${P.D.placesStats ? `（含 TDX 停車場 ${P.D.placesStats.tdxParking}、充電站 ${P.D.placesStats.tdxCharging}）` : ''}${P.D.tourismStats ? `（TDX 觀光：補充 ${P.D.tourismStats.enriched}、新增 ${Object.values(P.D.tourismStats.added).reduce((a, b) => a + b, 0)}）` : ''}，${Date.now() - t0} ms`); } }
   } catch (e) { if (step === 'flow') console.warn('   即時路況載入失敗：' + e.message); /* 其他：沒有資料時第一次查詢再處理 */ }
   return Date.now() - t0;
 }
@@ -306,8 +307,12 @@ export function osmTransitRoute(q) { need(); if (!q.pattern) throw new ApiError(
 let plSig = '';
 const needPoi = () => {
   need(); if (!pFile) throw new ApiError(404, 'NO_POI', '伺服器沒有店家地點資料（npm run osm:poi）');
-  const f = path.join(cfgRef.cacheDir || '.cache', 'places', PLACES_FILE), st = existsSync(f) ? statSync(f) : null, sg = st ? st.mtimeMs + ':' + st.size : '';
-  if (!P || sg !== plSig) { let places = null; if (sg) try { places = readPlacesStatic(f); } catch { /* 寫到一半：先不併 */ } P = loadPois(pFile, { places }); plSig = places ? sg : ''; }
+  const dir = path.join(cfgRef.cacheDir || '.cache', 'places'), f = path.join(dir, PLACES_FILE), ft = path.join(dir, TOURISM_FILE);
+  const sig = x => { const st = existsSync(x) ? statSync(x) : null; return st ? st.mtimeMs + ':' + st.size : ''; }, sg = sig(f) + '|' + sig(ft);   // v1.23：觀光資料檔變動也重建
+  if (!P || sg !== plSig) {
+    let places = null, tourism = null; try { if (sig(f)) places = readPlacesStatic(f); } catch { /* 寫到一半：先不併 */ } try { if (sig(ft)) tourism = readTourism(ft); } catch { /* 同上 */ }
+    P = loadPois(pFile, { places, tourism }); plSig = sg;
+  }
   return P;
 };
 // 沒有門牌的地點：補「附近道路」（最近的有名稱道路；只做前幾筆，標示是推出來的）
@@ -317,7 +322,7 @@ export function osmPoiSearch(q) {
   const X = needPoi(), s = String(q.q ?? '').trim(); if (!s && !q.category) throw new ApiError(400, 'MISSING_PARAM', '需要 q（店名、品牌或類別）或 category');
   if (q.category && !POI_CATS[q.category]) throw new ApiError(400, 'BAD_PARAM', 'category 不認得（見 /api/v1/poi/categories）');
   const bb = q.bbox ? String(q.bbox).split(',').map(Number) : null; if (bb && (bb.length !== 4 || bb.some(x => !Number.isFinite(x)))) throw new ApiError(400, 'BAD_PARAM', 'bbox 需要「西,南,東,北」');
-  const r = searchPois(X, { q: s, near: optNear(q), category: q.category || null, openNow: bool(q.openNow, false), limit: Math.min(30, Math.max(1, +q.limit || 15)), bbox: bb, now: q.at ? departMs(q.at) : Date.now() });
+  const r = searchPois(X, { q: s, near: optNear(q), category: q.category || null, openNow: bool(q.openNow, false), limit: Math.min(60, Math.max(1, +q.limit || 15)), bbox: bb, now: q.at ? departMs(q.at) : Date.now() });
   return { ...r, results: withRoad(r.results), source: '© OpenStreetMap contributors（ODbL）' };
 }
 export function osmPoiNearby(q) {

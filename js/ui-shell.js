@@ -19,7 +19,7 @@ const shStore = { get(k, d) { try { const v = localStorage.getItem('ui.' + k); r
 const shEl = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html) e.innerHTML = html; return e; };
 const shMove = (node, parent, before = null) => { if (node && parent) parent.insertBefore(node, before); return node; };
 const shWide = () => typeof matchMedia !== 'undefined' && matchMedia('(min-width: 900px)').matches;
-const SH_MODES = [['car', 'car', '汽車'], ['moto', 'moto', '機車'], ['bike', 'bike', '自行車'], ['walk', 'walk', '步行'], ['transit', 'transit', '大眾運輸']];
+const SH_MODES = [['car', 'car', '汽車'], ['moto', 'moto', '機車'], ['heavy', 'heavy', '重機'], ['bike', 'bike', '自行車'], ['walk', 'walk', '步行'], ['transit', 'transit', '大眾運輸']];
 const shClock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const shMin = m => (m >= 60 ? `${Math.floor(m / 60)} 小時 ${Math.round(m % 60)} 分` : `${Math.max(1, Math.round(m))} 分`);
 
@@ -248,7 +248,7 @@ export function init() {
     if (b.dataset.setfav) { const ll = shPointLL(State.toPoint); if (!ll) return; const f = shFav(); f[b.dataset.setfav] = { name: String(State.toPoint.road ? State.toPoint.road : State.toPoint.id).slice(0, 30), ll }; shStore.set('fav', f); shRenderQuick(); b.textContent = '已儲存 ✓'; setTimeout(() => { b.textContent = b.dataset.setfav === 'home' ? '設為家' : '設為公司'; }, 1500); }
   });
   shId('dsRoutes').addEventListener('click', e => { const c = e.target.closest && e.target.closest('.ds-route'); if (c && c.dataset.k) { setActive(c.dataset.k); shCards(); } if (e.target.closest && e.target.closest('[data-retry]')) shId('go')?.click(); });
-  const shSyncModes = () => { const v = (shId('mode') || {}).value; for (const b of plan.querySelectorAll('[data-mode]')) b.setAttribute('aria-selected', String(b.dataset.mode === v || (b.dataset.mode === 'moto' && v === 'heavy'))); };
+  const shSyncModes = () => { const v = (shId('mode') || {}).value; for (const b of plan.querySelectorAll('[data-mode]')) b.setAttribute('aria-selected', String(b.dataset.mode === v)); };
   shId('mode')?.addEventListener('change', shSyncModes); shSyncModes();
   // 既有面板內容變了 → 更新新元件（不改既有程式）
   const obs = (id, fn, o = { childList: true, subtree: true, characterData: true }) => { const n = shId(id); if (n && typeof MutationObserver !== 'undefined') new MutationObserver(fn).observe(n, o); };

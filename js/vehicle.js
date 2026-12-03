@@ -4,7 +4,7 @@ import { qv } from './ctx.js';
 
 export const VEHICLES = {
   car:   { label: '汽車' },
-  heavy: { label: '重型機車' },
+  heavy: { label: '大型重機' },
   moto:  { label: '一般機車', cap: 50 },
   bike:  { label: '腳踏車', cap: 18 },
   walk:  { label: '步行', cap: WALK_MPS * 3.6 }

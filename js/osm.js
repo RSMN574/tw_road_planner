@@ -20,7 +20,7 @@ const OSM_TW = [119.25, 122.1, 21.85, 25.35];                                   
 export const osmModeOf = () => { const v = getVehicleKey(); return v === 'bus' ? 'car' : v; };
 const OSM_HW_LABEL = { motorway: '高速公路', trunk: '快速公路／省道幹道', primary: '主要道路', secondary: '次要道路', tertiary: '一般道路', unclassified: '一般道路（未分級）', residential: '巷弄／住宅區道路', living_street: '生活巷道', service: '服務道路', track: '產業道路', pedestrian: '行人徒步區', footway: '人行道', path: '小徑', cycleway: '自行車道', steps: '階梯', ferry: '渡輪航線', pier_link: '碼頭連接（推估）', motorway_link: '匝道', trunk_link: '匝道', primary_link: '連接道', secondary_link: '連接道', tertiary_link: '連接道', busway: '公車專用道', road: '道路（未分類）' };
 const OSM_ACCESS = { allowed: '可通行（OSM 有標）', default_allowed: '可通行（依道路類別推定）', unknown: '未標註（依道路類別推定，結果中標示）', limited: '有限制（例如限送貨、限住戶）', restricted: '禁止（OSM 有標）', default_restricted: '禁止（依道路類別推定）', oneway: '單行道反向' };
-const OSM_MODE_LABEL = { car: '汽車', heavy: '重型機車', moto: '一般機車', bike: '腳踏車', walk: '步行', foot: '步行' };
+const OSM_MODE_LABEL = { car: '汽車', heavy: '大型重機', moto: '一般機車', bike: '腳踏車', walk: '步行', foot: '步行' };
 
 // 伺服器回報 OSM 狀態（server-link.js 呼叫）
 export function osmAttach(info) {
@@ -101,7 +101,7 @@ export function osmRouteObj(sr, color, label) {
   const coords = sr.geometry.map(([lo, la]) => lonLatToWorld(lo, la)), T = sr.timing || {};
   const route = { coords, _ll: sr.geometry, distance: sr.distanceM, _osm: sr, _plain: true, _color: color, _label: label, _segs: null };
   route._man = (sr.steps || []).map(s => ({ index: Math.min(s.index, coords.length - 1), roadName: s.road || '', turnAngle: s.angle || 0, turnType: s.type, dir: s.dir || '', distanceFromPrev: s.distanceFromPrev || 0,
-    wp: s.waypoint || 0, spd: s.type === 'arrive' || s.type === 'waypoint' ? '' : s.type === 'ferry' ? '渡輪（不含候船與班次時間）' : osmSpdText(sr, s.index), xy: coords[Math.min(s.index, coords.length - 1)] }));
+    wp: s.waypoint || 0, twoStage: s.twoStage || '', spd: s.type === 'arrive' || s.type === 'waypoint' ? '' : s.type === 'ferry' ? '渡輪（不含候船與班次時間）' : osmSpdText(sr, s.index), xy: coords[Math.min(s.index, coords.length - 1)] }));
   route._segKey = i => { const w = T.segWay ? sr.ways[T.segWay[i]] : null; return w ? 'osm:' + w.id : null; };   // 本機歷史速度的鍵（OSM way id）
   return route;
 }

@@ -93,11 +93,29 @@ export function categoryOf(t, named) {
   for (const k of KEYS) {
     const v = t[k]; if (!v) continue; const kv = k + '=' + v;
     if (EXCLUDE.has(kv)) { if (k === 'tourism' && v === 'information' && t.information === 'office') return 'attraction'; continue; }
-    const c = TAG[kv] || TAG[k + '=*']; if (!c) continue;
+    let c = TAG[kv] || TAG[k + '=*']; if (!c) continue;
     if (!named && !KEEP_UNNAMED.has(c)) return null;
+    if ((c === 'cafe' || c === 'fast_food') && /(^|;)\s*(bubble_tea|tea|juice|drinks)\s*(;|$)/i.test(t.cuisine || '') && !/coffee/i.test(t.cuisine || '')) c = 'beverage';   // 手搖飲料店常標成 cafe＋cuisine=bubble_tea
     return c;
   }
   return null;
+}
+// v1.22.2：OSM cuisine（料理類型）→ 中文搜尋詞。搜「牛肉麵」「早餐」「珍珠奶茶」時，店名沒寫這幾個字的店也找得到
+const CUISINE = {
+  breakfast: '早餐|早餐店|早點', brunch: '早午餐|早餐', bubble_tea: '珍珠奶茶|手搖飲|飲料|奶茶', tea: '茶|飲料|手搖飲', juice: '果汁|飲料', drinks: '飲料', coffee_shop: '咖啡', coffee: '咖啡', cafe: '咖啡',
+  chinese: '中式|中餐', taiwanese: '台菜|台式|小吃', regional: '小吃|在地美食', local: '小吃|在地美食', burger: '漢堡', japanese: '日本料理|日式料理|日式', dumplings: '水餃|餃子|鍋貼', dumpling: '水餃|餃子', rice_dumpling: '粽子',
+  american: '美式', noodle: '麵|麵店|麵食', noodles: '麵|麵店|麵食', chicken: '雞|炸雞', fried_chicken: '炸雞|鹹酥雞', hotpot: '火鍋|鍋', hot_pot: '火鍋|鍋', pizza: '披薩|比薩', italian: '義大利麵|義式|義大利', pasta: '義大利麵', italian_pizza: '披薩|義式',
+  steak_house: '牛排', steak: '牛排', sandwich: '三明治|早餐', seafood: '海鮮', beef_noodle: '牛肉麵|麵', sushi: '壽司|日本料理', asian: '亞洲料理', korean: '韓式|韓國料理|韓式料理', thai: '泰式|泰國料理', curry: '咖哩', ramen: '拉麵|日式拉麵',
+  dessert: '甜點', cake: '蛋糕|甜點', vietnamese: '越南料理|越式|河粉', teppanyaki: '鐵板燒', barbecue: '燒烤|燒肉|烤肉', yakiniku: '燒肉|烤肉', grill: '燒烤', beef_bowl: '牛丼|丼飯', ice_cream: '冰|冰淇淋', kebab: '沙威瑪', indian: '印度料理|咖哩',
+  fried_food: '炸物|鹹酥雞', friture: '炸物|鹹酥雞', cantonese: '港式|粵菜', donut: '甜甜圈', french: '法式', mexican: '墨西哥', buffet: '吃到飽|自助餐', soup: '湯', bento: '便當', lunch: '便當|午餐', pancake: '鬆餅',
+  indonesian: '印尼料理', salad: '沙拉|輕食', hakka: '客家菜', mediterranean: '地中海料理', bagel: '貝果', malaysian: '馬來西亞料理', waffle: '鬆餅', fish_and_chips: '炸魚', rice: '飯', german: '德式', western: '西式|西餐',
+  teahouse: '茶館|茶', bread: '麵包', pastry: '甜點|麵包', health_food: '健康餐|輕食', vegetarian: '素食|蔬食', vegan: '素食|蔬食', loumei: '滷味', european: '歐式', international: '異國料理', fish: '魚'
+};
+export function cuisineWords(t) {
+  const out = new Set();
+  for (const raw of String(t.cuisine || '').split(/[;,]/)) { const v = raw.trim(); if (!v) continue; const w = CUISINE[v.toLowerCase()]; if (w) w.split('|').forEach(x => out.add(x)); else if (/[一-鿿]/.test(v)) out.add(v); }   // 中文值（便當、滷味…）直接當搜尋詞
+  if (t['diet:vegetarian'] === 'yes' || t['diet:vegetarian'] === 'only' || t['diet:vegan'] === 'yes' || t['diet:vegan'] === 'only') { out.add('素食'); out.add('蔬食'); }
+  return [...out].join('|');
 }
 export const CAT_CODES = Object.keys(CATEGORIES);
 // 類別搜尋詞 → 類別（完全相同才算；例如「加油站」「atm」）

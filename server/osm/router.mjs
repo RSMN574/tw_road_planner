@@ -539,6 +539,14 @@ export class OsmRouter {
   // 路線說明：arcs 可以是有向邊陣列（整段）或 routeCore 的 segs（含部分）
   // 回傳：距離、時間、座標（[經度, 緯度]）、經過的 way、導航步驟（steps，index 指向 coords）、
   //       分段時間 timing（segS：每段行駛秒數、segCls：道路類別、segKnown：速限已知、segWay：屬於 ways 的第幾條、delays：[座標序號, 秒]，給網頁導航的 ETA 模型）、渡輪、警告
+  // v1.23：普通機車的兩段式左轉（道路交通安全規則第 99 條：同向三車道以上的路口，以及有標誌的路口）。
+  //   從 pa 這條路左轉：同向車道數＝單行道（反方向不能走）的 lanes，雙向道路的 lanes÷2；≥3 → 'yes'
+  //   沒有車道資料的省道、主要道路（trunk、primary）→ 'maybe'（依現場標誌）；有標誌但車道少的路口 OSM 沒有資料，無法判斷
+  twoStageLeft(pa, pi) {
+    const { E, W } = this.g, w = E.way[pa >> 1], lanes = W.lanes ? W.lanes[w] : 0;
+    if (lanes > 0) { const oneway = (this.status(pa ^ 1, pi) & 7) === ST.ONEWAY, per = oneway ? lanes : Math.floor(lanes / 2); return per >= 3 ? 'yes' : null; }
+    const hw = HIGHWAYS[W.hw[w]]; return hw === 'trunk' || hw === 'primary' ? 'maybe' : null;
+  }
   describe(arcs, key, { startPenS = 0, P: P0 = null, overlay = null } = {}) {
     const segs = arcs.map(x => typeof x === 'number' ? { a: x, p0: 0, p1: 1 } : x);
     const P = P0 || this.profile(key), { E, W } = this.g, coords = [], ways = [], steps = [], ferries = [], evHit = new Map();
@@ -565,7 +573,9 @@ export class OsmRouter {
           steps.push({ index: at, type: 'ferry', dir: '', road: outN || '渡輪', angle: 0, fromStartM: Math.round(dist - L), distanceFromPrev: Math.round(sinceStep), at: coords[at] }); sinceStep = 0;
         } else if (!(ad <= TURN.straight && inN === outN)) {
           const type = pa === (a ^ 1) ? 'uturn' : ad < TURN.straight ? 'straight' : ad < TURN.slight ? 'slight' : ad < TURN.turn ? 'turn' : ad < TURN.sharp ? 'sharp' : 'uturn';
-          steps.push({ index: at, type, dir: type === 'straight' ? '' : ang > 0 ? 'right' : 'left', road: outN, angle: Math.round(-ang), fromStartM: Math.round(dist - L), distanceFromPrev: Math.round(sinceStep), at: coords[at] }); sinceStep = 0;
+          const st = { index: at, type, dir: type === 'straight' ? '' : ang > 0 ? 'right' : 'left', road: outN, angle: Math.round(-ang), fromStartM: Math.round(dist - L), distanceFromPrev: Math.round(sinceStep), at: coords[at] };
+          if (key === 'moto' && st.dir === 'left' && (type === 'turn' || type === 'sharp')) { const ts = this.twoStageLeft(pa, P.pi); if (ts) st.twoStage = ts; }
+          steps.push(st); sinceStep = 0;
         }
       } else steps.push({ index: 0, type: 'start', dir: '', road: this.wayName(w), angle: 0, fromStartM: 0, distanceFromPrev: 0 });
       sinceStep += L;

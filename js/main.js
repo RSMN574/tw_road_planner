@@ -42,3 +42,4 @@ init_poi();                  // v1.13：店家地點搜尋（下拉「地點」�
 
 drawGrid();
 init_server_link();          // 連上伺服器：全台 OSM 道路圖好了就啟用
+window.__twBooted = true;    // index.html 的啟動看門狗：程式已正常跑完初始化

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { ROOT, readConfig } from './config.mjs';
-import { createApp } from './server.mjs';
+import { createApp, startPlacesSync } from './server.mjs';
 
 export function busPlanner(opts = {}) {
   const e = process.env, E = (k, d) => (e['BUS_PLANNER_' + k] ?? d);
@@ -40,6 +40,8 @@ export function busPlanner(opts = {}) {
     if (cfg.osm.warm.length) await be.osmWarmup(cfg.osm.warm);
     handler.cache.clear(); handler.tiles.clear(); return o;
   }).catch(err => { console.error('[bus-planner] OSM 道路圖載入失敗：' + err.message); return null; }) : Promise.resolve(null));
+  // v1.23：停車場、充電站、TDX 觀光資料每 7 天自動更新（token 照樣讀 server_2 的 token.txt）；BUS_PLANNER_PLACES_SYNC=0 關閉
+  if (cfg.osm && cfg.osm.enabled && E('PLACES_SYNC', '1') !== '0' && opts.placesSync !== false) startPlacesSync(cfg);
   const readyP = opts.loadNow ? loadOsm() : new Promise(r => setTimeout(() => r(loadOsm()), opts.loadDelayMs ?? 0));
 
   const mw = (req, res) => {

@@ -262,14 +262,22 @@ function startTransitSync(cfg) {
 }
 
 // ---------- 停車場與充電站靜態資料（v1.17）：超過 7 天就重抓（約 45 次呼叫）----------
-function startPlacesSync(cfg) {
+export function startPlacesSync(cfg) {
   const run = async () => {
     try {
-      const P = await import('./places/tdx-places.mjs'), dir = path.join(cfg.cacheDir, 'places'); if (P.placesAgeMs(dir) < P.STATIC_MAX_AGE_MS) return;
-      const { resolveToken } = await import('../tools/_tdx.mjs'), tk = resolveToken(); if (!tk.getToken) return;
-      const { createTdxFetcher } = await import('./transit/snapshot.mjs'), r = await P.syncPlacesStatic(createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: tk.getToken }), dir);
-      console.log(`   停車場與充電站：已更新（停車場 ${r.parking}、充電站 ${r.ev}）`);
+      const P = await import('./places/tdx-places.mjs'), dir = path.join(cfg.cacheDir, 'places');
+      if (P.placesAgeMs(dir) >= P.STATIC_MAX_AGE_MS) {
+        const { resolveToken } = await import('../tools/_tdx.mjs'), tk = resolveToken();
+        if (tk.getToken) { const { createTdxFetcher } = await import('./transit/snapshot.mjs'), r = await P.syncPlacesStatic(createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: tk.getToken }), dir);
+          console.log(`   停車場與充電站：已更新（停車場 ${r.parking}、充電站 ${r.ev}）`); }
+      }
     } catch (e) { console.warn('   停車場與充電站更新失敗：' + e.message); }
+    try {                                                                                     // v1.23：TDX 觀光資料（餐飲、旅宿、景點）同樣 7 天更新一次
+      const TT = await import('./places/tdx-tourism.mjs'), dir = path.join(cfg.cacheDir, 'places'); if (TT.tourismAgeMs(dir) < TT.TOURISM_MAX_AGE_MS) return;
+      const { resolveToken } = await import('../tools/_tdx.mjs'), tk = resolveToken(); if (!tk.getToken) return;
+      const { createTdxFetcher } = await import('./transit/snapshot.mjs'), r = await TT.syncTourism(createTdxFetcher({ upstream: TT.TOURISM_BASE, getToken: tk.getToken }), dir);
+      console.log(`   觀光資料：已更新（餐飲 ${r.counts.Restaurant ?? 0}、旅宿 ${r.counts.Hotel ?? 0}、景點 ${r.counts.Attraction ?? 0}）`);
+    } catch (e) { console.warn('   觀光資料更新失敗：' + e.message); }
   };
   setTimeout(run, 90e3).unref(); setInterval(run, 12 * 3600e3).unref();
 }

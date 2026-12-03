@@ -649,3 +649,19 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - 說明文件：[docs/MAP_SDK.md](docs/MAP_SDK.md)（支援的 API、與 Google 不同的地方、Android／iOS 設定、訊息格式）。
 - **驗證**：瀏覽器實測 SDK 範例頁（標記、資訊視窗、多邊形、圓、台北車站→台北 101 開車 6.9 公里 20 分鐘、捷運淡水信義線 24 分鐘）與 `embed.html` 的訊息（init、setMarkers 增刪改、getVisibleRegion、animateCamera 範圍、route 8.3 公里、未知方法回錯誤）。Flutter 套件：`flutter analyze` 沒有問題、`flutter test` 12 項通過；**沒有在實機或模擬器上跑過**（WebView 需要裝置）。
 - 修正：SDK 範例頁不會再被網頁的 Service Worker 快取成 index.html（`/sdk/` 不攔截）；SDK 檔案改成 no-cache＋ETag。底圖線段裁切改用 Liang–Barsky（兩端都在圖磚外的長直線段也會畫出）。
+
+## v1.22.1～v1.22.2：修正「連線中」、店家搜尋結果變多
+
+- v1.22.1：Service Worker 的 js／css 改成網路優先（原本會給新舊混在一起的模組，網頁卡在「連線中」）；啟動看門狗：25 秒內沒啟動就顯示「清除快取並重新載入」。
+- v1.22.2：連鎖店（星巴克、7-11）列出每一家、由近到遠；OSM `cuisine`（料理類型）轉成中文搜尋詞（牛肉麵、早餐、珍珠奶茶…）；「牛肉麵」這類泛稱附近的店優先；清單 50 筆。需要重建店家資料：`npm run osm:poi`。
+
+## v1.23.0：TDX 觀光資料補店家、機車與大型重機分開導航
+
+- **觀光資料**：交通部觀光署觀光資訊資料庫（TDX 觀光 OData V2：`/api/tourism/service/odata/V2/Tourism/{Restaurant|Hotel|Attraction}`）的餐飲、旅館民宿、景點併入店家搜尋。
+  - 同步：`npm run tourism:sync`（實測約 80 秒、54 次呼叫：餐飲 4,642、旅宿 15,667、景點 5,943 筆）；伺服器（含掛在 server_2）每 7 天自動更新，`BUS_PLANNER_PLACES_SYNC=0` 可關閉。
+  - 合併：80 m 內名稱相近的 OSM 地點只補上觀光署的介紹、電話、地址（實測 4,487 筆）；對不到的另外新增（實測 21,765 筆）。觀光署的營業時間是自由文字，只顯示原文，不判斷「營業中」。
+  - TDX 的類型代碼（CuisineClasses 等）OAS 沒有說明代碼意義，沒有翻譯；類別依資料集（餐廳、旅館、景點）。
+  - 舊網址 `/api/basic/v2/Tourism/ScenicSpot` 等已回 404；`$top` 最多 500；`$select` 含地址、電話欄位會回 500，所以不用 `$select`。
+- **機車／重機**：交通方式多一個「重機」按鈕（原本兩種共用一個「機車」按鈕）。
+  - 一般機車：不走國道、快速道路；從同向三車道以上的道路左轉，步驟與語音標示「兩段式左轉」（道路交通安全規則第 99 條）。車道數依 OSM `lanes`；沒有車道資料的省道、主要道路標示「可能需兩段式左轉，依現場標誌」；只靠路口標誌規定的兩段式左轉 OSM 沒有資料，無法標示。
+  - 大型重機：不走國道，可走快速公路；左轉同汽車。

@@ -9,10 +9,11 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { scan } from './pbf.mjs';
 import { Grow, bsearch } from './grow.mjs';
 import { placesToRecords } from '../places/tdx-places.mjs';
-import { categoryOf, CATEGORIES, CAT_WORDS, SYNONYMS } from './poi-categories.mjs';
+import { TOURISM_SETS } from '../places/tdx-tourism.mjs';
+import { categoryOf, cuisineWords, CATEGORIES, CAT_WORDS, SYNONYMS } from './poi-categories.mjs';
 import { compileCondition } from './conditional.mjs';
 
-export const POI_VERSION = 1;
+export const POI_VERSION = 2;   // v2：加 cuis（料理類型的中文搜尋詞）
 // ---------- 正規化 ----------
 export function norm(s) {
   return String(s || '').normalize('NFKC').toLowerCase().replace(/臺/g, '台').replace(/[\s　'’"“”`·・.,，、。:：;；!！?？()（）\[\]［］{}「」『』<>《》〈〉\-–—_/\\|+&＆@#~～*]/g, '');
@@ -28,12 +29,12 @@ function addrOf(t) {
   return parts.length >= 2 || (t['addr:street'] && hn) ? parts.join('') : '';
 }
 export function extractPois(pbf, { log = () => {} } = {}) {
-  const t0 = Date.now(), R = { id: [], name: [], en: [], brand: [], alt: [], cat: [], lat: [], lon: [], addr: [], hours: [], phone: [], web: [], level: [], area: [] };
+  const t0 = Date.now(), R = { id: [], name: [], en: [], brand: [], alt: [], cat: [], lat: [], lon: [], addr: [], hours: [], phone: [], web: [], level: [], area: [], cuis: [] };
   const st = { nodes: 0, ways: 0, unnamedKept: 0, skippedNoCat: 0, byCat: {} };
   const push = (id, t, la, lo, area, c) => {
     R.id.push(id); R.name.push(t.name || t['name:zh'] || t.brand || ''); R.en.push(t['name:en'] || ''); R.brand.push(t.brand || t['brand:zh'] || ''); R.alt.push([t.alt_name, t.official_name, t.short_name, t['name:zh-Hant']].filter(Boolean).join('|'));
     R.cat.push(c); R.lat.push(la); R.lon.push(lo); R.addr.push(addrOf(t)); R.hours.push(t.opening_hours || ''); R.phone.push(t.phone || t['contact:phone'] || ''); R.web.push(t.website || t['contact:website'] || '');
-    R.level.push(t.level || t['addr:floor'] || ''); R.area.push(area ? 1 : 0); st.byCat[c] = (st.byCat[c] || 0) + 1; if (!t.name) st.unnamedKept++;
+    R.level.push(t.level || t['addr:floor'] || ''); R.area.push(area ? 1 : 0); R.cuis.push(cuisineWords(t)); st.byCat[c] = (st.byCat[c] || 0) + 1; if (!t.name) st.unnamedKept++;
   };
   // 第一趟：way（面狀地點：學校、醫院、公園、大賣場…）→ 記下節點，之後取中心點
   const ways = [], refs = new Grow(Float64Array, 1 << 20), off = [0];
@@ -61,12 +62,50 @@ export function writePois(file, x, meta = {}) {
 }
 
 // ---------- 載入與索引 ----------
-export function loadPois(file, { places = null } = {}) { const D = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')); return buildIndex(places ? mergePlaces(D, places) : D); }
+export function loadPois(file, { places = null, tourism = null } = {}) {
+  let D = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8'));
+  if (places) D = mergePlaces(D, places);
+  if (tourism) D = mergeTourism(D, tourism);
+  return buildIndex(D);
+}
+// v1.23：TDX 觀光資料（餐飲店家、旅館民宿、景點）併入。
+//   80 m 內有名稱相近的 OSM 地點 → 不另外列一筆，只把觀光署的介紹、電話、地址、網站補到那筆 OSM 地點（D.tour）；
+//   對不到的 → 新增一筆（id「t:…」，ext.kind＝'t'）。觀光署的營業時間是自由文字，不放進 hours（不能自動判斷營業中）。
+const dice = (a, b) => { if (a.length < 2 || b.length < 2) return 0; const A = new Set(bigrams(a)), B = bigrams(b); let m = 0; for (const x of B) if (A.has(x)) m++; return 2 * m / (A.size + B.length); };
+const similarName = (a, b) => !!a && !!b && (a.includes(b) || b.includes(a) || dice(a, b) >= 0.5);
+export function mergeTourism(D, T) {
+  const n0 = D.id.length, st = { enriched: 0, added: {}, sets: {} };
+  D.ext = D.ext || new Array(n0).fill(null); D.cuis = D.cuis || new Array(n0).fill(''); D.tour = new Array(n0).fill(null);
+  const C = 10000, g = new Map(), key = (y, x) => y * 1e6 + x;                            // 約 110 m 一格
+  for (let i = 0; i < n0; i++) if (D.name[i]) { const k = key(Math.floor(D.lat[i] / C), Math.floor(D.lon[i] / C)); let a = g.get(k); if (!a) g.set(k, a = []); a.push(i); }
+  const m = (la1, lo1, la2, lo2) => Math.hypot((la1 - la2) * 0.0110574, (lo1 - lo2) * 0.0111320 * 0.9);   // E7 → 公尺（台灣緯度）
+  const add = o => { for (const k of ['id', 'name', 'en', 'brand', 'alt', 'cat', 'lat', 'lon', 'addr', 'hours', 'phone', 'web', 'level', 'area', 'cuis', 'ext', 'tour']) D[k].push(o[k] ?? (k === 'area' ? 0 : k === 'ext' || k === 'tour' ? null : '')); };
+  for (const [set, rows] of Object.entries(T.sets || {})) {
+    const S = TOURISM_SETS[set]; if (!S) continue; st.sets[set] = rows.length; st.added[set] = 0;
+    for (const r of rows) {
+      const names = [r.name, ...(r.alt || [])].map(norm).filter(Boolean), cy = Math.floor(r.lat / C), cx = Math.floor(r.lon / C);
+      let best = -1, bd = 80;
+      for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) for (const i of g.get(key(y, x)) || []) {
+        if (i >= n0 || D.tour[i]) continue; const d = m(D.lat[i], D.lon[i], r.lat, r.lon); if (d > bd) continue;
+        const a = norm(D.name[i]); if (names.some(b => similarName(a, b))) { best = i; bd = d; }
+      }
+      const info = { set, id: r.id, desc: r.desc || null, serviceTime: r.hours || null };
+      if (best >= 0) {
+        D.tour[best] = info; st.enriched++;
+        if (!D.addr[best] && r.addr) D.addr[best] = r.addr; if (!D.phone[best] && r.tel) D.phone[best] = r.tel; if (!D.web[best] && r.web) D.web[best] = r.web;
+        continue;
+      }
+      add({ id: 't:' + r.id, name: r.name, alt: (r.alt || []).join('|'), cat: S.cat, lat: r.lat, lon: r.lon, addr: r.addr, phone: r.tel, web: r.web, ext: { src: 'TDX', kind: 't', ...info, live: false } });
+      st.added[set]++;
+    }
+  }
+  return { ...D, created: (D.created || '') + '+tourism:' + (T.fetchedAt || ''), tourismStats: st };
+}
 // v1.17：TDX 停車場、充電站併入（同類的 OSM 地點在 60 m 內、名稱相近或沒有名稱 → 以 TDX 為準，OSM 那筆不列）。
 // 台北市的停車場 TDX 沒有座標：名稱與台北範圍內的 OSM 停車場正規化後完全相同、而且只有一個時，才用 OSM 的位置（標示），對不到的不放
 export function mergePlaces(D, S) {
   const T = placesToRecords(S), n0 = D.id.length, hide = new Uint8Array(n0), st = { tdxParking: 0, tdxCharging: 0, taipeiNames: (S.taipeiNames || []).length, taipeiMatched: 0, osmReplaced: 0 };
-  D.ext = D.ext || new Array(n0).fill(null);
+  D.ext = D.ext || new Array(n0).fill(null); D.cuis = D.cuis || new Array(n0).fill('');   // 舊版檔案（v1）沒有 cuis
   // 台北：名稱對應
   const inTpe = i => D.lat[i] > 249600000 && D.lat[i] < 252200000 && D.lon[i] > 1214500000 && D.lon[i] < 1216700000, byName = new Map();
   for (let i = 0; i < n0; i++) if (D.cat[i] === 'parking' && D.name[i] && inTpe(i)) { const k = norm(D.name[i]); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(i); }
@@ -93,10 +132,12 @@ export function mergePlaces(D, S) {
   return { ...D, ...out, created: (D.created || '') + '+places:' + (S.fetchedAt || ''), placesStats: st };
 }
 export function buildIndex(D) {
-  const n = D.id.length, text = new Array(n), post = new Map(), uni = new Map();
+  const n = D.id.length, text = new Array(n), nn = new Uint8Array(n), post = new Map(), uni = new Map();
   const add = (m, k, i) => { let a = m.get(k); if (!a) m.set(k, a = []); if (a[a.length - 1] !== i) a.push(i); };
   for (let i = 0; i < n; i++) {
-    const fields = [D.name[i], D.brand[i], D.en[i], ...String(D.alt[i] || '').split('|')].map(norm).filter(Boolean), uniq = [...new Set(fields)];
+    const fields = [D.name[i], D.brand[i], D.en[i], ...String(D.alt[i] || '').split('|')].map(norm).filter(Boolean), names = [...new Set(fields)];
+    const cu = D.cuis ? String(D.cuis[i] || '').split('|').map(norm).filter(w => w && !names.includes(w)) : [];   // 料理類型詞放在名稱後面（比對分數較低）
+    const uniq = names.concat(cu); nn[i] = Math.min(255, names.length);
     text[i] = uniq;
     for (const f of uniq) { for (const ch of new Set(f)) add(uni, ch, i); for (const b of new Set(bigrams(f))) add(post, b, i); }
   }
@@ -105,7 +146,7 @@ export function buildIndex(D) {
   // 空間格網（約 1 km）
   const C = 100000, grid = new Map(); for (let i = 0; i < n; i++) { const k = Math.floor(D.lat[i] / C) * 100000 + Math.floor(D.lon[i] / C); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(i); }
   const counts = {}; for (const c of D.cat) counts[c] = (counts[c] || 0) + 1;
-  return { D, n, text, post, uni, grid, C, counts, version: D.created || '' };
+  return { D, n, text, nn, post, uni, grid, C, counts, version: D.created || '' };
 }
 
 // ---------- 營業時間 ----------
@@ -130,8 +171,12 @@ function termHits(X, t) {
   const out = []; for (const i of cand) if (X.text[i].some(f => f.includes(t))) out.push(i); return out;
 }
 function textScore(X, i, alts) {
-  let best = 0; const fs = X.text[i];
-  for (const a of alts) for (let k = 0; k < fs.length; k++) { const f = fs[k], base = f === a ? 100 : f.startsWith(a) ? 78 : f.includes(a) ? 56 : 0; const s = base - (k > 0 ? 6 : 0) - Math.min(15, Math.max(0, f.length - a.length) * 0.6); if (s > best) best = s; }
+  let best = 0; const fs = X.text[i], nn = X.nn ? X.nn[i] : fs.length;
+  for (const a of alts) for (let k = 0; k < fs.length; k++) {
+    const f = fs[k];
+    if (k >= nn) { if (f.includes(a) && 50 > best) best = 50; continue; }                      // 料理類型（cuisine）相符：比店名含這個詞（56）低一點
+    const base = f === a ? 100 : f.startsWith(a) ? 78 : f.includes(a) ? 56 : 0; const s = base - (k > 0 ? 6 : 0) - Math.min(15, Math.max(0, f.length - a.length) * 0.6); if (s > best) best = s;
+  }
   return best;
 }
 function nearbyIdx(X, la, lo, radiusKm, cat) {
@@ -147,13 +192,17 @@ export function poiSummary(X, i, near, now) {
 }
 export function poiDetail(X, i, now = Date.now()) {
   const D = X.D, s = poiSummary(X, i, null, now), o = openStatus(D.hours[i], now), e = D.ext && D.ext[i];
+  const TOUR_SRC = '交通部觀光署 觀光資訊資料庫（TDX）';
+  if (e && e.kind === 't') return { ...s, hours: null, hoursEvaluable: false, phone: D.phone[i] || null, website: D.web[i] || null, level: null, area: false, osm: null, source: TOUR_SRC,
+    tdx: { kind: 'tourism', dataset: (TOURISM_SETS[e.set] || {}).label || e.set, id: e.id, description: e.desc || null, serviceTime: e.serviceTime || null, liveAvailable: false } };
   if (e) return { ...s, hours: null, hoursEvaluable: false, phone: D.phone[i] || null, website: null, level: D.level[i] || null, area: false,
     tdx: { kind: e.kind === 'p' ? 'parking' : 'charging', authority: e.auth, id: e.id, description: e.desc || null, fare: e.fare || null, connectors: e.connectors || null, chargingPoints: e.points ?? null, chargingRate: e.chargingRate || null, parkingRate: e.parkingRate || null,
       serviceTime: e.serviceTime || null, restriction: e.restriction || null, motorcycle: e.moto ?? null, evCharging: e.ev ?? null, liveAvailable: !!e.live, location: e.loc === 'osm-name' ? '位置依名稱對應 OpenStreetMap 的停車場（TDX 台北市停車場沒有座標）' : null },
     osm: e.osmId ? { type: e.osmId[0] === 'n' ? 'node' : 'way', id: e.osmId.slice(1), url: `https://www.openstreetmap.org/${e.osmId[0] === 'n' ? 'node' : 'way'}/${e.osmId.slice(1)}` } : null,
     source: e.kind === 'p' ? '交通部 TDX 停車資訊' : '交通部 TDX 綠色運輸-充電樁' };
   return { ...s, hours: D.hours[i] || null, hoursEvaluable: !!D.hours[i] && o.state !== 'unknown', phone: D.phone[i] || null, website: D.web[i] || null, level: D.level[i] || null, area: !!D.area[i],
-    osm: { type: D.id[i][0] === 'n' ? 'node' : 'way', id: D.id[i].slice(1), url: `https://www.openstreetmap.org/${D.id[i][0] === 'n' ? 'node' : 'way'}/${D.id[i].slice(1)}` }, source: '© OpenStreetMap contributors（ODbL）' };
+    osm: { type: D.id[i][0] === 'n' ? 'node' : 'way', id: D.id[i].slice(1), url: `https://www.openstreetmap.org/${D.id[i][0] === 'n' ? 'node' : 'way'}/${D.id[i].slice(1)}` }, source: '© OpenStreetMap contributors（ODbL）',
+    tourism: D.tour && D.tour[i] ? { dataset: (TOURISM_SETS[D.tour[i].set] || {}).label || D.tour[i].set, id: D.tour[i].id, description: D.tour[i].desc, serviceTime: D.tour[i].serviceTime, source: TOUR_SRC } : null };
 }
 // 類別相關性：查詢字串含類別詞（「台大醫院」含「醫院」）→ 該類別加分；附屬設施（停車場、YouBike、廁所）沒被指名時扣分
 const FACILITY = new Set(['parking', 'moto_parking', 'bike_rental', 'toilets', 'atm', 'charging']);
@@ -190,10 +239,17 @@ export function searchPois(X, { q = '', near = null, category = null, openNow = 
   } else {
     if (!nq) return { results: [], mode: 'empty' };
     const T = textSearch(X, nq, words, near, cat), ref = T.anchor || near, want = catBias(nq); anchorName = T.where;
+    // v1.22.2 搜尋型態：①連鎖店（星巴克、7-11：多數結果的名稱或品牌就是查詢詞）→ 不限同名家數、依距離；
+    //   ②泛稱（牛肉麵、早餐、火鍋：很多家店名「含」這個詞）→ 文字分數壓縮，近的優先；③其他（台北101、店名）→ 原本的相關程度
+    if (ref && T.set.size >= 3) {
+      let same = 0; for (const i of T.set) { const nm = norm(X.D.name[i]), br = norm(X.D.brand[i]); if (T.alts.some(a => nm === a || br === a || (nm.startsWith(a) && nm.length - a.length <= 6))) same++; }
+      if (same >= Math.max(3, T.set.size * 0.4)) mode = 'chain'; else if (T.set.size > 40) mode = 'generic';
+    }
     for (const i of T.set) {
       if (cat && X.D.cat[i] !== cat) continue; const c = X.D.cat[i], d = ref ? hav(ref[0], ref[1], X.D.lat[i] / 1e7, X.D.lon[i] / 1e7) : 0;
-      const bias = (want.has(c) ? 22 : 0) - (FACILITY.has(c) && !want.has(c) ? 18 : 0) + (X.D.area[i] ? 4 : 0);
-      scored.push({ i, d, s: textScore(X, i, T.alts) + bias - (ref ? 15 * Math.log2(1 + d) : 0) });
+      const bias = (want.has(c) ? 22 : 0) - (FACILITY.has(c) && !want.has(c) ? 18 : 0) + (X.D.area[i] ? 4 : 0), ts = textScore(X, i, T.alts);
+      const tx = mode === 'chain' ? 60 + (ts - 56) * 0.15 : mode === 'generic' ? 60 + (ts - 56) * 0.3 : ts;
+      scored.push({ i, d, s: tx + bias - (ref ? 15 * Math.log2(1 + d) : 0) });
     }
     if (T.anchor) { near = T.anchor; const close = scored.filter(x => x.d <= 5); if (close.length) scored = close; }   // 「店名 地標」：只留地標 5 km 內（有的話）
     // 類別＋地名，但沒有任何這一類的地址含地名：用最符合地名的地點當中心，找 3 km 內的這一類（「信義區 加油站」→ 信義區公所附近）
@@ -207,7 +263,7 @@ export function searchPois(X, { q = '', near = null, category = null, openNow = 
   scored.sort((a, b) => b.s - a.s || a.d - b.d);
   // 同名連鎖店：同一個名稱最多 3 家（最相關／最近的），其餘只計 5 km 內的家數（「附近還有 N 家」）
   const per = new Map(), out = [], more = new Map();
-  for (const x of scored) { const k = norm(X.D.name[x.i]) || X.D.cat[x.i]; const c = per.get(k) || 0; if (c >= 3 && mode !== 'category') { if (!near || x.d <= 5) more.set(k, (more.get(k) || 0) + 1); continue; } per.set(k, c + 1); out.push(x); if (out.length >= limit) break; }
+  for (const x of scored) { const k = norm(X.D.name[x.i]) || X.D.cat[x.i]; const c = per.get(k) || 0; if (c >= 3 && mode === 'text') { if (!near || x.d <= 5) more.set(k, (more.get(k) || 0) + 1); continue; } per.set(k, c + 1); out.push(x); if (out.length >= limit) break; }
   const results = out.map(({ i }) => poiSummary(X, i, near, now));
   for (const r of results) { const k = norm(r.name); if (more.has(k)) { r.moreSameName = more.get(k); more.delete(k); } }
   return { results, mode, category: cat, total: scored.length, near: anchorName ? { name: anchorName, lat: near[0], lon: near[1] } : null,

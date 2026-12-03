@@ -68,6 +68,13 @@ const nodes = [
   { id: 22, ...at(0, 0), t: { amenity: 'cafe', name: '星巴克', 'name:en': 'Starbucks', brand: '星巴克' } },
   { id: 23, ...at(4, 4), t: { amenity: 'hospital', name: '臺中測試醫院' } },
   { id: 24, ...at(5, 5), t: { amenity: 'cafe', name: '預約咖啡', opening_hours: 'by appointment' } },
+  // v1.22.2：料理類型（cuisine）與泛稱排序
+  { id: 30, ...at(0.5, 0.5), t: { amenity: 'restaurant', name: '老王小館', cuisine: 'beef_noodle;dumplings' } },         // 店名沒有「牛肉麵」
+  { id: 31, ...at(1.5, 0), t: { amenity: 'cafe', name: '茶湯舖', cuisine: 'bubble_tea' } },                             // 手搖飲標成 cafe → 飲料店
+  { id: 32, ...at(2, 0), t: { amenity: 'restaurant', name: '蔬心坊', 'diet:vegetarian': 'only' } },
+  { id: 33, ...at(40, 40), t: { amenity: 'restaurant', name: '便當' } },                                                  // 遠處、店名剛好就是「便當」
+  { id: 34, ...at(1, 1.5), t: { amenity: 'restaurant', name: '好吃便當' } },                                              // 附近、店名含「便當」
+  ...Array.from({ length: 42 }, (_, k) => ({ id: 300 + k, ...at(20 + k * 0.2, 20), t: { amenity: 'restaurant', name: `阿${k}便當` } })),
   // 面狀地點的節點（沒有標籤）
   { id: 100, ...at(8, 8) }, { id: 101, ...at(10, 8) }, { id: 102, ...at(10, 10) }, { id: 103, ...at(8, 10) },
 ];
@@ -94,8 +101,15 @@ const near = [LA + 0.001, LO + 0.001], names = r => r.results.map(z => z.name);
 { const r = P.searchPois(X, { q: '台中測試醫院', near, now: NOW }); ok('臺／台 視為相同', r.results[0] && r.results[0].name === '臺中測試醫院'); }
 { const r = P.searchPois(X, { q: '加油站', near, now: NOW }), d = r.results.map(z => z.distanceM);
   ok('類別詞「加油站」→ 類別查詢、依距離排序、含沒名稱的', r.mode === 'category' && r.category === 'fuel' && r.results.length === 2 && d[0] <= d[1] && r.results.some(z => !z.named), JSON.stringify(r.results.map(z => [z.name, z.distanceM]))); }
-{ const r = P.searchPois(X, { q: '麥當勞', near, now: NOW }), m = r.results.filter(z => z.name === '麥當勞');
-  ok('同名連鎖店最多 3 家，其餘計數', m.length === 3 && m[0].moreSameName === 2, JSON.stringify(m.map(z => [z.distanceM, z.moreSameName]))); }
+{ const r = P.searchPois(X, { q: '麥當勞', near, now: NOW }), m = r.results.filter(z => z.name === '麥當勞'), d = m.map(z => z.distanceM);
+  ok('v1.22.2 連鎖店：每一家都列出、由近到遠（不再只列 3 家）', r.mode === 'chain' && m.length === 5 && d.every((v, k) => !k || v >= d[k - 1]), JSON.stringify(d)); }
+{ const r = P.searchPois(X, { q: '牛肉麵', near, now: NOW }); ok('料理類型：「牛肉麵」找到 cuisine=beef_noodle 的「老王小館」', names(r).includes('老王小館'), names(r).join('、')); }
+{ const r = P.searchPois(X, { q: '水餃', near, now: NOW }); ok('料理類型：多個值（beef_noodle;dumplings）都能搜', names(r).includes('老王小館')); }
+{ const r = P.searchPois(X, { q: '素食', near, now: NOW }); ok('diet:vegetarian → 「素食」找得到', names(r).includes('蔬心坊')); }
+{ const r = P.searchPois(X, { q: '珍珠奶茶', near, now: NOW }); ok('cafe＋cuisine=bubble_tea → 類別改為飲料店，「珍珠奶茶」找得到', r.results[0] && r.results[0].name === '茶湯舖' && r.results[0].category === 'beverage', JSON.stringify(r.results.slice(0, 2))); }
+{ const r = P.searchPois(X, { q: '便當', near, now: NOW, limit: 50 });
+  ok('泛稱（很多家店名含「便當」）：附近的「好吃便當」排第一，不是遠處店名剛好叫「便當」的', r.mode === 'generic' && r.results[0] && r.results[0].name === '好吃便當' && r.results.length >= 44, `${r.mode} ${names(r).slice(0, 3).join('、')} 共 ${r.results.length}`); }
+{ const r = P.searchPois(X, { q: '大墩車站', near, now: NOW }); ok('特定地點名稱：照相關程度（不是連鎖、也不是泛稱）', r.mode === 'text' && r.results[0] && r.results[0].name === '大墩車站', r.mode); }
 { const r = P.searchPois(X, { q: '星巴克 大墩車站', near, now: NOW });
   ok('「店名 地標」：以地標為中心，地標旁的星巴克排第一', r.results[0] && r.results[0].id === 'n21' && r.near && r.near.name === '大墩車站' && /大墩車站/.test(r.note), JSON.stringify(r.results.map(z => [z.id, z.distanceM])) + ' ' + r.note); }
 { const r = P.searchPois(X, { q: '星巴克', near: [LA, LO], now: NOW }); ok('沒有地標：最近的星巴克排第一', r.results[0] && r.results[0].id === 'n22'); }
