@@ -33,7 +33,9 @@ export function readConfig(env = process.env) {
     osm: { enabled: bool(env.OSM, true), dir: path.resolve(data, env.OSM_GRAPH_DIR || 'osm/graph'), warm: String(env.OSM_WARM ?? 'car').split(',').map(s => s.trim()).filter(Boolean) },
     // v1.11 全台大眾運輸規劃（/api/v1/transit/plan）：tools/transit-sync.mjs 抓到 CACHE_DIR/transit 的 TDX 資料（城市公車、捷運／輕軌、台鐵、高鐵）
     transit: { city: env.TRANSIT_CITY ?? 'Taichung', metro: String(env.TRANSIT_METRO ?? 'TMRT').split(',').map(s => s.trim()).filter(Boolean),
-               rail: String(env.TRANSIT_RAIL ?? 'TRA,THSR').split(',').map(s => s.trim()).filter(Boolean), maxWalkM: num(env.TRANSIT_MAX_WALK_M, 1000) },
+               rail: String(env.TRANSIT_RAIL ?? 'TRA,THSR').split(',').map(s => s.trim()).filter(Boolean), maxWalkM: num(env.TRANSIT_MAX_WALK_M, 1000),
+               // v1.24：explicit＝有設定 TRANSIT_CITY／METRO／RAIL；沒有時伺服器照 transit-sync 寫的 selection.json 載入。source＝tdx 或 mysql（定時同步用）
+               explicit: ['TRANSIT_CITY', 'TRANSIT_METRO', 'TRANSIT_RAIL'].some(k => env[k] !== undefined && env[k] !== ''), source: String(env.TRANSIT_SOURCE || 'tdx').toLowerCase() },
     adminToken: env.ADMIN_TOKEN || '', watch: bool(env.WATCH_DATA, false), log: bool(env.LOG, true),
     // 路線計算放到背景執行緒（worker_threads）：0＝在主執行緒同步計算；N＝N 個背景執行緒，每個各載入一份全台 OSM 道路圖（記憶體約 N 倍）
     workers: Math.max(0, Math.min(16, num(env.WORKERS, 0) | 0)), workerTimeoutMs: num(env.WORKER_TIMEOUT_MS, 60000),

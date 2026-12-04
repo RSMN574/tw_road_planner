@@ -5,14 +5,14 @@
 // 沒有資料時回 503 TRANSIT_NOT_LOADED，不會假裝有結果。
 import path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
-import { createTransitData } from './transit/snapshot.mjs';
+import { createTransitData, effectiveSelection } from './transit/snapshot.mjs';
 import { buildTransfersCached } from './transit/transfer-engine.mjs';
 import { planTransit, LEG_TYPE, MODE_LABEL } from './transit/raptor.mjs';
 import { ApiError } from './http-util.mjs';
 import { MinHeap } from '../js/heap.js';
 import { stopsInBBox, stopInfo, routeInfo } from './transit/stop-info.mjs';
 
-let td = null, ctx = null, builtKey = '', cfgT = null, injected = false, metaSig = '', metaCheckedAt = 0;
+let td = null, ctx = null, builtKey = '', cfgT = null, injected = false, metaSig = '', metaCheckedAt = 0, selSig = '', selFrom = null;
 // v1.16：同步工具（或伺服器的定時同步）更新了快取 → 下一次查詢時重新讀取（最多每分鐘檢查一次 meta.json）
 function transitChanged() {
   if (!cfgT || Date.now() - metaCheckedAt < 60e3) return false; metaCheckedAt = Date.now();
@@ -22,7 +22,7 @@ function transitChanged() {
 export function transitConfigure(cfg) { cfgT = cfg; }
 // 測試用：直接給一份資料（store＋extra），不讀快取
 export function setTransitData(store, extra = {}, router = null, log = () => {}) { injected = true; ctx = makeContext(store, extra, router, log); builtKey = 'injected'; return ctx.tr.stats; }
-export function resetTransit() { injected = false; ctx = null; td = null; builtKey = ''; }
+export function resetTransit() { injected = false; ctx = null; td = null; builtKey = ''; selSig = ''; }
 
 // ---------- 軌道線型：把乘車段切成沿著軌道的線 ----------
 function project(line, lon, lat) {
@@ -121,8 +121,10 @@ export function makeContext(store, extra = {}, router = null, log = () => {}, op
 function ensure(router) {
   if (injected && ctx) { if (router && !ctx.router) ctx = makeContext(ctx.store, ctx.extra, router); return ctx; }
   if (!cfgT) throw new ApiError(503, 'TRANSIT_NOT_LOADED', '大眾運輸規劃尚未設定');
-  if (!td) td = createTransitData({ dir: path.join(cfgT.cacheDir, 'transit'), city: cfgT.transit.city, operators: cfgT.transit.metro, rail: cfgT.transit.rail, extras: true });
-  const store = td.store && !transitChanged() ? td.store : td.load();
+  // v1.24：沒有設定 TRANSIT_* 時照 transit-sync 寫的 selection.json（例如掛在 server_2：同步了全台，伺服器卻只讀預設的台中）；同步後範圍改了就換一份
+  const dir = path.join(cfgT.cacheDir, 'transit'), changed = !!(td && td.store && transitChanged());
+  if (!td || changed || !td.store) { const s = effectiveSelection(cfgT.transit, dir), sig = JSON.stringify([s.city, s.operators, s.rail]); if (!td || sig !== selSig) { td = createTransitData({ dir, city: s.city, operators: s.operators, rail: s.rail, extras: true }); selSig = sig; selFrom = s.from; } }
+  const store = td.store && !changed ? td.store : td.load();
   if (!store) throw new ApiError(503, 'TRANSIT_NOT_LOADED', '伺服器沒有大眾運輸資料：先執行 node tools/transit-sync.mjs --rail TRA,THSR --operators TRTC,NTMC,TYMC,KRTC,TMRT,KLRT,NTDLRT,NTALRT --extras（需要 TDX 金鑰）');
   const key = store.version + '|' + (router ? 'osm' : 'none');
   if (!ctx || builtKey !== key) { ctx = makeContext(store, td.extra, router, () => {}, { cacheFile: router ? path.join(cfgT.cacheDir, 'transit', 'transfers.json.gz') : null }); builtKey = key; }
@@ -136,7 +138,7 @@ export function transitStop(uid, router, nowMs = Date.now()) { const r = stopInf
 export function transitRoute(id, router) { const r = routeInfo(ensure(router).store, id); if (!r) throw new ApiError(404, 'NO_ROUTE_PATTERN', `找不到路線型態 ${id}`); return r; }
 export function transitStatus() {
   const c = ctx; return { loaded: !!c, injected, version: c ? c.store.version : null, stats: c ? c.store.stats : null, transfers: c ? c.tr.stats : null, detail: c ? c.store.detail || null : null,
-    datasets: td ? td.status().datasets : null, warnings: c ? c.store.warnings.slice(0, 50) : [] };
+    scope: td ? { city: td.status().city, operators: td.status().operators, from: selFrom } : null, datasets: td ? td.status().datasets : null, warnings: c ? c.store.warnings.slice(0, 50) : [] };
 }
 // q：from、to（緯度,經度）已解析成 [lat, lon]；departMs；modes（陣列）；maxWalkM；maxTransfers；walkGeometry（預設 true）
 export function transitPlan(q, router) {
