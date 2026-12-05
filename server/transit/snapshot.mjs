@@ -123,7 +123,7 @@ export function mergeBus(parts) {
 export function readSelection(dir) {
   const f = path.join(dir, 'selection.json'); if (!existsSync(f)) return null;
   try { const s = JSON.parse(readFileSync(f, 'utf8')); const arr = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
-    return { city: String(s.city ?? ''), operators: arr(s.operators), rail: arr(s.rail), source: s.source || null }; } catch { return null; }
+    return { city: String(s.city ?? ''), operators: arr(s.operators), rail: arr(s.rail), extras: !!s.extras, source: s.source || null }; } catch { return null; }
 }
 // 伺服器要載入的範圍：有設定 TRANSIT_* 就照設定；沒有就照 selection.json；都沒有用預設
 export function effectiveSelection(T, dir) {

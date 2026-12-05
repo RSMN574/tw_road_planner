@@ -110,6 +110,14 @@ console.log('⑤b 伺服器先載入、之後才同步（正式站的情況）�
   ok('伺服器啟動時還沒有 selection.json → 預設範圍', a.scope.from === '預設', JSON.stringify(a.scope));
   ok('同步後（伺服器第一次檢查就在同步之後）→ 偵測到變動，改照 selection.json 載入', b.scope.from === 'selection.json' && b.scope.operators.length === 0, JSON.stringify(b.scope)); E.resetTransit(); }
 
+console.log('⑤c transit-sync 沒給範圍參數 → 沿用上次的 selection.json（不縮回預設的台中）');
+{ const { execFileSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const TOOL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'transit-sync.mjs');
+  const run = (...a) => { try { return execFileSync(process.execPath, [TOOL, '--offline', ...a], { encoding: 'utf8', env: { ...process.env, CACHE_DIR: DIR, TRANSIT_SOURCE: '' }, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return String(e.stdout || '') + String(e.stderr || e.message); } };
+  const a = run(), b = run('--city', 'Taichung');
+  ok('沒給參數：照 selection.json（台鐵、來源 mysql）', /範圍沿用上次同步/.test(a) && /來源 mysql/.test(a) && /軌道 TRA：2 站/.test(a), a.split(/\r?\n/).slice(0, 2).join('｜'));
+  ok('有給 --city：照參數，不沿用', !/範圍沿用上次同步/.test(b) && !/軌道 TRA/.test(b), b.split(/\r?\n/)[0]); }
+
 console.log('⑥ MySQL 連線設定');
 { const e = DB.parseDbEnv('PORT=3920\nDB_HOST=10.0.0.5\n#DB_USER=old\nDB_USER="reader"\nDB_PASSWORD=p@ss=1\nAPI_KEY=secret');
   ok('server_2 的 .env 只取 DB_*（略過註解、去引號、值可以有 =）', e.DB_HOST === '10.0.0.5' && e.DB_USER === 'reader' && e.DB_PASSWORD === 'p@ss=1' && !('API_KEY' in e) && !('PORT' in e));

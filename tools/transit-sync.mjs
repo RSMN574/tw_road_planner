@@ -11,11 +11,12 @@
 //         --mysql-only：資料庫沒有的就不抓（不用 TDX）  --db-inspect：只列出資料庫有哪些表、每種資料會從哪裡來，不同步
 //         --mysql-map 檔案.json：自訂「資料集 → 資料表」對照（格式見 server/transit/mysql-source.mjs 的 DEFAULT_MYSQL_MAP）
 //   同步後寫 CACHE_DIR/transit/selection.json（這次的 city、operators、rail）：伺服器沒有另外設定 TRANSIT_* 時照這份載入
+//   沒有給 --city／--operators／--rail／--extras → 範圍（與 --source）沿用上次同步的 selection.json，不會縮回預設的台中
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { resolveToken } from './_tdx.mjs';
 import { openMysql } from './_mysql.mjs';
-import { createTdxFetcher, createTransitData } from '../server/transit/snapshot.mjs';
+import { createTdxFetcher, createTransitData, readSelection } from '../server/transit/snapshot.mjs';
 import { createMysqlFetcher, chainFetchers, tdxSourced, DEFAULT_MYSQL_MAP } from '../server/transit/mysql-source.mjs';
 import { dateStrOf } from '../server/transit/time.mjs';
 
@@ -23,8 +24,11 @@ import { dateStrOf } from '../server/transit/time.mjs';
 const has = k => process.argv.includes('--' + k), arg = (k, d) => { const i = process.argv.indexOf('--' + k); if (i < 0) return d; const v = []; for (let j = i + 1; j < process.argv.length && !process.argv[j].startsWith('--'); j++) v.push(process.argv[j]); const s = v.join(',').split(/[\s,]+/).filter(Boolean).join(','); return s || d; };
 const tk = resolveToken(), dir = path.join(tk.cfg.cacheDir, 'transit');
 const tdxFetch = tk.getToken ? tdxSourced(createTdxFetcher({ upstream: tk.cfg.tdx.upstream, getToken: tk.getToken, log: console.log })) : null;
-const source = String(arg('source', process.env.TRANSIT_SOURCE || 'tdx')).toLowerCase(), useDb = source === 'mysql' || has('mysql-only') || has('db-inspect');
-const sel = { city: arg('city', 'Taichung'), operators: arg('operators', 'TMRT').split(',').filter(Boolean), rail: arg('rail', '').split(',').filter(Boolean), extras: has('extras') };
+const prev = ['city', 'operators', 'rail', 'extras'].some(has) ? null : readSelection(dir);
+const source = String(arg('source', process.env.TRANSIT_SOURCE || prev?.source || 'tdx')).toLowerCase(), useDb = source === 'mysql' || has('mysql-only') || has('db-inspect');
+const sel = prev ? { city: prev.city, operators: prev.operators, rail: prev.rail, extras: prev.extras }
+  : { city: arg('city', 'Taichung'), operators: arg('operators', 'TMRT').split(',').filter(Boolean), rail: arg('rail', '').split(',').filter(Boolean), extras: has('extras') };
+if (prev) console.log(`範圍沿用上次同步（selection.json）：公車 ${sel.city || '無'}；捷運 ${sel.operators.join(',') || '無'}；軌道 ${sel.rail.join(',') || '無'}${sel.extras ? '；--extras' : ''}；來源 ${source}（要改範圍就加 --city／--operators／--rail）`);
 let db = null, fetchJson = tdxFetch, inspect = null;
 if (useDb && !has('offline')) {
   try { db = await openMysql(); } catch (e) { console.error('MySQL：' + e.message); process.exit(2); }
