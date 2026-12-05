@@ -124,5 +124,19 @@ console.log('⑥ MySQL 連線設定');
   const f = path.join(DIR, 'server2.env'); writeFileSync(f, 'DB_HOST=db.local\nDB_PORT=3307\nDB_USER=u\nDB_PASSWORD=x');
   const a = DB.resolveDbConfig({ env: { TRANSIT_DB_HOST: 'h1', TRANSIT_DB_USER: 'u1', DB_HOST: 'h2', DB_USER: 'u2' }, parentEnvFile: f }), b = DB.resolveDbConfig({ env: {}, parentEnvFile: f }), c = DB.resolveDbConfig({ env: {}, parentEnvFile: path.join(DIR, 'none') });
   ok('順序：TRANSIT_DB_* ＞ DB_* ＞ server_2 的 .env；都沒有 → null', a.host === 'h1' && b.host === 'db.local' && b.port === 3307 && c === null); }
+console.log('⑦ 計算執行緒（WORKERS=1）：大眾運輸資料在背景載入（沒有逾時），查詢不在請求裡讀資料、不會逾時重開執行緒');
+{ const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url'), ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const DATA = mkdtempSync(path.join(tmpdir(), 'tmysql-osm-')), OUT = path.join(DATA, 'osm', 'graph'); mkdirSync(OUT, { recursive: true });
+  const b = spawnSync(process.execPath, [path.join(ROOT, 'tools/osm/osm-build.mjs'), '--pbf', path.join(ROOT, 'test/fixtures/osm/tw-mini.osm.pbf'), '--out', OUT, '--no-osmium'], { encoding: 'utf8' });
+  ok('測試道路圖建好', b.status === 0, b.status ? b.stderr.slice(0, 200) : '');
+  const { readConfig } = await import('../server/config.mjs'), { createBackend } = await import('../server/backend.mjs');
+  const cfg = readConfig({ DATA_DIR: DATA, CACHE_DIR: DIR, WORKERS: '1', LOG: '0' }), be = createBackend(cfg), q = { bbox: '121.50,25.03,121.53,25.06' };
+  await be.osmLoad(cfg);
+  let first; try { first = await be.osmTransitStops(q); } catch (e) { first = e; }
+  ok('剛載入道路圖、大眾運輸還在背景載入：馬上回 503 TRANSIT_LOADING（不是在請求裡讀、等到 60 秒逾時）', first.status === 503 && first.code === 'TRANSIT_LOADING', first.code || JSON.stringify(first).slice(0, 80));
+  await be.transitRefresh(); const ts = await be.osmTransitStatus(); let r; try { r = await be.osmTransitStops(q); } catch (e) { r = e; }
+  ok('背景載入完成後：照 selection.json 載入（台鐵 2 站），查詢正常回應', ts.loaded && ts.scope.from === 'selection.json' && ts.detail.rail.TRA.stops === 2 && Array.isArray(r.stops), JSON.stringify(ts.scope));
+  const st = be.stats(); ok('執行緒沒有逾時、沒有重開', st.timeouts === 0 && st.restarts === 0, JSON.stringify({ timeouts: st.timeouts, restarts: st.restarts }));
+  await be.close(); }
 mkdirSync(DIR, { recursive: true });
 done();
