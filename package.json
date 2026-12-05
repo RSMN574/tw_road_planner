@@ -13,7 +13,7 @@
     "server": "node server/server.mjs",
     "build": "node build.mjs",
     "proxy": "node proxy.mjs",
-    "test": "node build.mjs && node test/gps.mjs && node test/nav.mjs && node test/voice.mjs && node test/server.mjs && node test/transit-data.mjs && node test/nav-perf.mjs && node test/nav-eta.mjs && node test/osm-graph.mjs && node test/server-osm.mjs && node test/osm-v111.mjs && node test/transit-rail.mjs && node test/nav-hmm.mjs && node test/map-view.mjs && node test/poi.mjs && node test/via.mjs && node test/traffic-flow.mjs && node test/transit-all.mjs && node test/places.mjs && node test/bus-realtime.mjs && node test/speed-limit.mjs && node test/basemap.mjs && node test/tourism.mjs && node test/transit-mysql.mjs",
+    "test": "node build.mjs && node test/build-crlf.mjs && node test/gps.mjs && node test/nav.mjs && node test/voice.mjs && node test/server.mjs && node test/transit-data.mjs && node test/nav-perf.mjs && node test/nav-eta.mjs && node test/osm-graph.mjs && node test/server-osm.mjs && node test/osm-v111.mjs && node test/transit-rail.mjs && node test/nav-hmm.mjs && node test/map-view.mjs && node test/poi.mjs && node test/via.mjs && node test/traffic-flow.mjs && node test/transit-all.mjs && node test/places.mjs && node test/bus-realtime.mjs && node test/speed-limit.mjs && node test/basemap.mjs && node test/tourism.mjs && node test/transit-mysql.mjs",
     "tdx:audit": "node tools/tdx-audit.mjs",
     "transit:sync": "node --max-old-space-size=6144 tools/transit-sync.mjs",
     "eta:eval": "node tools/eta-eval.mjs",

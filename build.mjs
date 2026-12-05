@@ -1,7 +1,9 @@
 // build.mjs — 零依賴打包：把 js/*.js 依 import 順序合併成單一 dist/index.html（CSS、JS 全內嵌，可直接雙擊開啟）
 // 用法：node build.mjs
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-const mods = Object.fromEntries(readdirSync('js').filter(f => f.endsWith('.js')).map(f => [f.slice(0, -3), readFileSync(`js/${f}`, 'utf8')]));
+// Windows 的 git clone（core.autocrlf=true）會把換行改成 CRLF：讀進來先統一成 LF，下面依行處理 import／export、註解的規則才對得上
+const read = f => readFileSync(f, 'utf8').replace(/\r\n?/g, '\n');
+const mods = Object.fromEntries(readdirSync('js').filter(f => f.endsWith('.js')).map(f => [f.slice(0, -3), read(`js/${f}`)]));
 const deps = m => [...mods[m].matchAll(/^import .*? from '\.\/([\w-]+)\.js';$/gm)].map(x => x[1]);
 const order = [], seen = new Set();
 const visit = m => { if (seen.has(m)) return; seen.add(m); deps(m).forEach(visit); order.push(m); };   // 無循環，所以簡單的 DFS 後序就是合法順序
@@ -22,8 +24,8 @@ const js = order.map(m => `// ---- ${m}.js ----\n${noComments(strip(m, mods[m]))
 if (/^(import|export) /m.test(js)) { console.error('✗ 打包失敗：仍有未處理的 import/export'); process.exit(1); }   // 不要悄悄產出壞檔
 import vm from 'node:vm';
 try { new vm.Script(js); } catch (e) { console.error('✗ 打包失敗：合併後的程式無法解析（常見原因：兩個模組有同名的頂層變數）\n  ' + e.message); process.exit(1); }
-const css = readFileSync('css/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*\n+/g, '\n');   // CSS 註解與空行
-let html = readFileSync('index.html', 'utf8')
+const css = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*\n+/g, '\n');   // CSS 註解與空行
+let html = read('index.html')
   .replace('<link rel="stylesheet" href="css/app.css">', () => `<style>\n${css}</style>`)
   .replace('<script type="module" src="js/main.js"></script>', () => `<script>\n${js}\n</script>`);
 mkdirSync('dist', { recursive: true }); writeFileSync('dist/index.html', html);
