@@ -1,7 +1,7 @@
 // transit-mysql.mjs — v1.24：大眾運輸資料改從 MySQL 讀（server_2 的 Train、Metro、Bus），資料庫沒有的才向 TDX 取；
 //   伺服器（含掛在 server_2）沒有設定 TRANSIT_* 時照 transit-sync 寫的 selection.json 載入
 // 用假的資料庫（query 函式）與假的 TDX，不連網、不需要 MySQL
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ok, done } from './helpers.mjs';
@@ -97,6 +97,18 @@ console.log('⑤ 伺服器載入範圍：TRANSIT_* ＞ selection.json ＞ 預設
 { E.resetTransit(); E.transitConfigure({ cacheDir: DIR, transit: { city: 'Taichung', metro: ['TMRT'], rail: ['TRA', 'THSR'], explicit: false, maxWalkM: 1000 } });
   const okp = E.transitPrepare(null), s = E.transitStatus();
   ok('掛在 server_2 的情況（沒有 TRANSIT_*）：伺服器照 selection.json 載入，讀得到同步好的台鐵', okp && s.scope.from === 'selection.json' && s.stats.byMode.tra === 2, JSON.stringify(s.scope)); E.resetTransit(); }
+
+console.log('⑤b 伺服器先載入、之後才同步（正式站的情況）：下一次查詢要換成新的範圍');
+{ const D2 = mkdtempSync(path.join(tmpdir(), 'tmysql2-')), T2 = path.join(D2, 'transit');
+  await S.createTransitData({ dir: T2, city: '', operators: [], rail: ['TRA'], fetchJson: M.chainFetchers(fetchDb, null, { mysqlOnly: true }) }).refresh({ force: true });
+  E.resetTransit(); E.transitConfigure({ cacheDir: D2, transit: { city: 'Taichung', metro: ['TMRT'], rail: ['TRA', 'THSR'], explicit: false, maxWalkM: 1000 } });
+  E.transitPrepare(null); const a = E.transitStatus();
+  // 同步工具寫 selection.json、改 meta.json（這時伺服器還沒有檢查過任何變動）
+  writeFileSync(path.join(T2, 'selection.json'), JSON.stringify({ city: '', operators: [], rail: ['TRA'] }));
+  const mf = path.join(T2, 'meta.json'), meta = JSON.parse(readFileSync(mf, 'utf8')); meta._touch = Date.now(); writeFileSync(mf, JSON.stringify(meta));
+  E._transitCheckNow(); E.transitPrepare(null); const b = E.transitStatus();
+  ok('伺服器啟動時還沒有 selection.json → 預設範圍', a.scope.from === '預設', JSON.stringify(a.scope));
+  ok('同步後（伺服器第一次檢查就在同步之後）→ 偵測到變動，改照 selection.json 載入', b.scope.from === 'selection.json' && b.scope.operators.length === 0, JSON.stringify(b.scope)); E.resetTransit(); }
 
 console.log('⑥ MySQL 連線設定');
 { const e = DB.parseDbEnv('PORT=3920\nDB_HOST=10.0.0.5\n#DB_USER=old\nDB_USER="reader"\nDB_PASSWORD=p@ss=1\nAPI_KEY=secret');
