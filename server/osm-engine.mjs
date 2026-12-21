@@ -14,7 +14,7 @@ import { loadPois, searchPois, nearbyPois, poiDetail, findPoi } from './osm/poi.
 import { CATEGORIES as POI_CATS } from './osm/poi-categories.mjs';
 import { readPlacesStatic, STATIC_FILE as PLACES_FILE } from './places/tdx-places.mjs';
 import { readTourism, TOURISM_FILE } from './places/tdx-tourism.mjs';
-import { transitConfigure, transitPlan, transitStatus, transitPrepare, transitStops, transitStop, transitRoute } from './transit-engine.mjs';
+import { transitConfigure, transitPlan, transitStatus, transitPrepare, transitRefresh, transitStops, transitStop, transitRoute } from './transit-engine.mjs';
 import { mapEvents, overlayAt, eventActive } from './traffic/events.mjs';
 import { buildSections, matchSections, levelTables, liveBySection, flowOverlay, mergeOverlays, routeFlow, simplify as flowSimplify, LV, LV_LABEL } from './traffic/flow.mjs';
 import { readGz, STATIC_FILE, LIVE_FILE } from './traffic/flow-sync.mjs';
@@ -293,6 +293,7 @@ export function osmTransitPlan(q) {
   return transitPlan({ from, to, departMs: departMs(q.depart), modes, maxWalkM: q.maxWalk != null && q.maxWalk !== '' ? num(q.maxWalk, 'maxWalk', 100, 3000) : undefined, maxTransfers: q.maxTransfers != null && q.maxTransfers !== '' ? num(q.maxTransfers, 'maxTransfers', 0, 5) : undefined, walkGeometry: bool(q.walkGeometry, true) }, R);
 }
 export const osmTransitStatus = () => transitStatus();
+export const osmTransitRefresh = () => (R ? transitRefresh(R) : { ok: false, error: info.reason || 'OSM 道路圖尚未載入' });
 // v1.19 公車站牌（bbox＝西,南,東,北；範圍太大回 400，避免一次回傳全台）、站牌的路線與預定時刻、路線站序
 export function osmTransitStops(q) {
   need(); const b = String(q.bbox || '').split(',').map(Number); if (b.length !== 4 || b.some(x => !Number.isFinite(x)) || b[0] >= b[2] || b[1] >= b[3]) throw new ApiError(400, 'BAD_BBOX', 'bbox 要是 西,南,東,北（經緯度）');

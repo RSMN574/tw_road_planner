@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ok, done } from './helpers.mjs';
 import * as T from '../server/transit/time.mjs';
-import { buildBus } from '../server/transit/bus-provider.mjs';
+import { buildBus, estimateRunTimes, EST_RUN } from '../server/transit/bus-provider.mjs';
 import { buildMetro } from '../server/transit/metro-provider.mjs';
 import { createStore } from '../server/transit/timetable-store.mjs';
 import { createEtaStore } from '../server/transit/eta-store.mjs';
@@ -37,7 +37,12 @@ ok('對不到路線的時刻資料被記錄，不會亂掛', bus.warnings.some(w
 const r2 = P('TXG20|0').trips[0];
 ok('只給起站時間＋有站間行駛時間 → 推算並標示 est', r2.est === true && r2.arr.join() === [25200, 25600, 26100, 26300].join() && P('TXG20|0').runSource === 'TDX Bus/S2STravelTime');
 const r8 = P('TXG80|0').trips[0];
-ok('只給起站時間、沒有行駛時間 → 不推算（保持空白）', r8.partial === true && r8.est === false && Number.isNaN(r8.arr[1]) && r8.dep[0] === 32400);
+{ // 只給起站時間、TDX 沒有站間行駛時間（台北、台中等市區公車的實際情況）→ 依站距推估並標示（不推估的話這些公車中途站都上下不了車）
+  const p8 = P('TXG80|0'), at = new Map(bus.stops.map(x => [x.uid, x])), a = at.get(p8.stops[0]), b = at.get(p8.stops[1]);
+  const R = 6371000, rr = Math.PI / 180, h = Math.sin((b.lat - a.lat) * rr / 2) ** 2 + Math.cos(a.lat * rr) * Math.cos(b.lat * rr) * Math.sin((b.lon - a.lon) * rr / 2) ** 2, d = 2 * R * Math.asin(Math.sqrt(h));
+  ok('只給起站時間、沒有行駛時間 → 依站距推估（45 秒＋距離÷25 km/h），標示 est 與來源', r8.est === true && r8.dep[0] === 32400 && r8.arr[1] === 32400 + Math.round(EST_RUN.baseS + d / (EST_RUN.kmh / 3.6)) && p8.runEstimated > 0 && /依站距推估/.test(p8.runSource), r8.arr.slice(0, 3).join() + '｜' + p8.runSource); }
+{ const stops = [{ uid: 'A', lat: 24.1, lon: 120.6 }, { uid: 'B', lat: null, lon: null }, { uid: 'C', lat: 24.11, lon: 120.6 }], p = { stops: ['A', 'B', 'C'], trips: [{}], freqs: [], runTimes: null };
+  const r = estimateRunTimes([p], stops); ok('站沒有座標 → 那一段不推估（保持空白）', r.segments === 0 && p.runTimes === null); }
 ok('完整時刻的班次不標示 est', P('TXG10|0').trips.every(t => !t.est) && P('TXG10|0').runSource === '時刻表中位數');
 ok('只有班距的路線：保留班距、沒有假班次', P('TXG30|0').trips.length === 0 && P('TXG30|0').freqs.length === 2 && P('TXG30|0').freqs[0].minS === 600 && P('TXG30|0').freqs[0].maxS === 900);
 ok('完全沒有班次資料 → 標示資訊不足（不是停駛）', P('TXG70|0').trips.length === 0 && bus.stats.noService === 1 && bus.warnings.some(w => w.includes('不代表停駛')));
@@ -70,7 +75,7 @@ const g0 = gs('TXG10|0').find(g => g.n === 5);
 ok('二分搜尋：最早搭得上的一班', store.earliest(g0, 1, 7 * 3600) === 1 && g0.dep[1 * g0.S + 1] === 7 * 3600 + 300 && store.earliest(g0, 0, 6 * 3600) === 0 && store.earliest(g0, 0, 86000) === -1 && store.earliest(g0, 0, 85000) === 4);
 ok('二分搜尋：最晚抵達的一班（指定抵達時間用）', store.latest(g0, 3, 8 * 3600 + 900) === 2 && store.latest(g0, 3, 6 * 3600) === -1);
 const g8 = gs('TXG80|0')[0];
-ok('時刻未知的站不能上下車', store.earliest(g8, 0, 0) === 0 && store.earliest(g8, 1, 0) === -1 && g8.arr[2] === store.UNKNOWN);
+ok('依站距推估的班次：中途站可以上下車，帶 est 旗標', store.earliest(g8, 0, 0) === 0 && store.earliest(g8, 1, 0) === 0 && g8.arr[2] !== store.UNKNOWN && (g8.flags[0] & 1) === 1);
 ok('推算的班次帶 est 旗標', (gs('TXG20|0')[0].flags[0] & 1) === 1 && (g0.flags[0] & 1) === 0);
 const f = store.freqAt(pi('TMRT-G|0'), D1, 8 * 3600), f2 = store.freqAt(pi('TMRT-G|0'), D1, 12 * 3600), f3 = store.freqAt(pi('TMRT-G|0'), D2, 8 * 3600);
 ok('捷運班距：尖峰／離峰／假日不同', f.minS === 240 && f2.minS === 480 && f3.minS === 600 && f.source === 'TDX Metro/Frequency');

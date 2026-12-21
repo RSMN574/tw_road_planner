@@ -119,18 +119,36 @@ export function mergeBus(parts) {
   return { stops: [...stops.values()], patterns, warnings, stats };
 }
 
+// v1.24：transit-sync 記下的同步範圍（CACHE_DIR/transit/selection.json）；沒有或壞掉回 null
+export function readSelection(dir) {
+  const f = path.join(dir, 'selection.json'); if (!existsSync(f)) return null;
+  try { const s = JSON.parse(readFileSync(f, 'utf8')); const arr = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+    return { city: String(s.city ?? ''), operators: arr(s.operators), rail: arr(s.rail), extras: !!s.extras, source: s.source || null }; } catch { return null; }
+}
+// 伺服器要載入的範圍：有設定 TRANSIT_* 就照設定；沒有就照 selection.json；都沒有用預設
+export function effectiveSelection(T, dir) {
+  const s = T && !T.explicit ? readSelection(dir) : null;
+  return s ? { city: s.city, operators: s.operators, rail: s.rail, from: 'selection.json' } : { city: T.city, operators: T.metro, rail: T.rail, from: T.explicit ? 'TRANSIT_*' : '預設' };
+}
 export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT'], rail = [], extras = false, fetchJson = null, now = () => Date.now(), log = () => {} }) {
   const rawDir = path.join(dir, 'raw'), metaFile = path.join(dir, 'meta.json'), mkList = () => datasetList(city, operators, { rail, extras, date: new Date(now() + 8 * 3600e3).toISOString().slice(0, 10) });
   let list = mkList();
-  let meta = {}, raw = {}, store = null, lastBuildMs = 0, refreshing = null, extra = {};
+  let meta = {}, raw = {}, store = null, lastBuildMs = 0, refreshing = null, extra = {}, loadedNames = new Set();
   const fileOf = d => path.join(rawDir, d.name + '.json.gz');
   const atomic = (f, buf) => { writeFileSync(f + '.tmp', buf); renameSync(f + '.tmp', f); };
+  const readRaw = d => { try { return JSON.parse(gunzipSync(readFileSync(fileOf(d))).toString('utf8')); } catch (e) { log(`[transit] 讀取 ${d.name} 失敗：${e.message}`); return undefined; } };
+  // 伺服器（只讀不抓）：公車的原始資料不先全部讀進來，建到哪個縣市才讀那個縣市、建完就放掉（全台：載入時的記憶體高峰少一大半）
+  const LAZY = Symbol('lazy'), lazyOf = d => ({ [LAZY]: d }), val = v => (v && v[LAZY] ? readRaw(v[LAZY]) : v);
   function rebuild() {
     const t0 = Date.now(), busRaw = {}, metroRaw = {}, railRaw = {}, gis = {}, shared = [], rt = {}, busMeta = {}; let fetchedAt = null;
     for (const d of list) { const v = raw[d.name]; if (v == null) continue; fetchedAt = Math.max(fetchedAt ?? 0, meta[d.name]?.fetchedAt ?? 0);
-      if (d.group === 'bus') { (busRaw[d.src] ??= {})[d.key] = v; if (d.key === 'stopOfRoute') busMeta[d.src] = meta[d.name]?.fetchedAt ?? null; } else if (d.group === 'rail') (railRaw[d.operator] ??= {})[d.key] = v; else if (d.group === 'gis') gis[d.operator] = v;
-      else if (d.group === 'metroShared') shared.push(...v); else if (d.group === 'realtime') rt[d.name] = v; else (metroRaw[d.operator] ??= {})[d.key] = v; }
-    const bus = mergeBus(Object.entries(busRaw).filter(([, r]) => r.stopOfRoute).map(([src, r]) => ({ src, ...buildBus(r, { fetchedAt: busMeta[src] }) })));
+      if (d.group === 'bus') { (busRaw[d.src] ??= {})[d.key] = v; if (d.key === 'stopOfRoute') busMeta[d.src] = meta[d.name]?.fetchedAt ?? null; continue; }
+      const x = val(v); if (x == null) continue;
+      if (d.group === 'rail') (railRaw[d.operator] ??= {})[d.key] = x; else if (d.group === 'gis') gis[d.operator] = x;
+      else if (d.group === 'metroShared') shared.push(...x); else if (d.group === 'realtime') rt[d.name] = x; else (metroRaw[d.operator] ??= {})[d.key] = x; }
+    const busParts = [];
+    for (const [src, r0] of Object.entries(busRaw)) { if (!r0.stopOfRoute) continue; const r = {}; for (const k in r0) { const v = val(r0[k]); if (v != null) r[k] = v; } if (r.stopOfRoute) busParts.push({ src, ...buildBus(r, { fetchedAt: busMeta[src] }) }); }
+    const bus = mergeBus(busParts);
     const metroOps = Object.keys(metroRaw).filter(op => metroRaw[op].station);
     const metros = metroOps.map(op => { const r = metroRaw[op], m = buildMetro(r, { operator: op, fetchedAt: meta[`metro.${op}.station`]?.fetchedAt ?? null }); for (const s of m.stops) s.mode = metroModeOf(op); for (const p of m.patterns) p.mode = metroModeOf(op);   // 輕軌（KLRT、NTDLRT、NTALRT）獨立成 lrt
       if (r.stationTimeTable) m.stats.stationTimetable = attachStationTimetables(m, r.stationTimeTable, { operator: op }); return m; });
@@ -149,11 +167,15 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
   }
   // 從磁碟載入（不連網）。沒有任何檔案時 store 為 null。
   function load() {
+    store = null; extra = {};                                                                     // 先放掉舊的時刻表再讀（全台：不讓新舊兩份同時在記憶體）
     if (existsSync(metaFile)) { try { meta = JSON.parse(readFileSync(metaFile, 'utf8')); } catch { meta = {}; } }
     raw = {};
-    for (const d of list) if (existsSync(fileOf(d))) { try { raw[d.name] = JSON.parse(gunzipSync(readFileSync(fileOf(d))).toString('utf8')); } catch (e) { log(`[transit] 讀取 ${d.name} 失敗：${e.message}`); } }
-    if (!Object.keys(raw).length) { store = null; return null; }
-    return rebuild();
+    // 同步工具（有 fetchJson）：全部讀進來，留給下次 refresh 比對與重建；伺服器：先只記下有哪些檔案，建的時候才讀，建好後不留原始資料
+    for (const d of list) if (existsSync(fileOf(d))) { if (fetchJson) { const v = readRaw(d); if (v !== undefined) raw[d.name] = v; } else raw[d.name] = lazyOf(d); }
+    if (!Object.keys(raw).length) { store = null; loadedNames = new Set(); return null; }
+    loadedNames = new Set(Object.keys(raw)); rebuild();
+    if (!fetchJson) raw = {};
+    return store;
   }
   // 抓到期的資料；有變動才重建。only：只更新指定名稱；force：不管是否到期。
   async function refresh({ force = false, only = null } = {}) {
@@ -166,17 +188,17 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
         if (only && !only.includes(d.name)) continue;
         const m = meta[d.name] || {}, due = force || (m.error ? now() >= (m.retryAt || 0) : (!m.fetchedAt || now() - m.fetchedAt > d.ttlMs));
         if (!due) { report.push({ name: d.name, action: 'fresh' }); continue; }
-        let r; try { r = await fetchJson(d.path); } catch (e) { r = { status: 0, data: null, detail: e.name === 'AbortError' ? '逾時' : e.message }; }
+        let r; try { r = await fetchJson(d.path, d); } catch (e) { r = { status: 0, data: null, detail: e.name === 'AbortError' ? '逾時' : e.message }; }   // 第二個參數：資料集描述（MySQL 來源用 d.name 找資料表；TDX 來源不用）
         if (r.status === 200 && d.wrap && r.data && !Array.isArray(r.data)) r = { ...r, data: [r.data] };   // StationTransfer 回傳的是包裝物件
         if (r.status !== 200 || !Array.isArray(r.data)) {
           // 404＝這個城市／業者沒有這種資料：照正常週期再問即可；其他錯誤（逾時、5xx、限流）10 分鐘後重試
           meta[d.name] = { ...m, triedAt: now(), retryAt: now() + (r.status === 404 ? d.ttlMs : 10 * 60e3), error: `HTTP ${r.status}${r.detail ? '：' + String(r.detail).slice(0, 120) : ''}` };
-          report.push({ name: d.name, action: 'failed', error: meta[d.name].error, keptOld: raw[d.name] != null, optional: d.optional }); continue;
+          report.push({ name: d.name, action: 'failed', error: meta[d.name].error, keptOld: raw[d.name] != null, optional: d.optional, source: r.source || null }); continue;
         }
         const body = JSON.stringify(r.data), hash = createHash('sha1').update(body).digest('hex').slice(0, 16);
-        if (hash !== m.hash || raw[d.name] == null) { atomic(fileOf(d), gzipSync(body)); raw[d.name] = r.data; changed++; report.push({ name: d.name, action: 'updated', rows: r.data.length }); }
-        else report.push({ name: d.name, action: 'unchanged', rows: r.data.length });
-        meta[d.name] = { fetchedAt: now(), triedAt: now(), hash, rows: r.data.length, bytes: body.length, error: null };
+        if (hash !== m.hash || raw[d.name] == null) { atomic(fileOf(d), gzipSync(body)); raw[d.name] = r.data; changed++; report.push({ name: d.name, action: 'updated', rows: r.data.length, source: r.source || null }); }
+        else report.push({ name: d.name, action: 'unchanged', rows: r.data.length, source: r.source || null });
+        meta[d.name] = { fetchedAt: now(), triedAt: now(), hash, rows: r.data.length, bytes: body.length, error: null, source: r.source || null };
       }
       atomic(metaFile, JSON.stringify(meta, null, 1));
       if (changed || !store) { if (Object.keys(raw).length) rebuild(); }
@@ -185,7 +207,7 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
     return refreshing;
   }
   const status = () => ({ city, operators, version: store?.version ?? null, builtAt: store?.builtAt ?? null, buildMs: lastBuildMs, stats: store?.stats ?? null, detail: store?.detail ?? null,
-    datasets: list.map(d => ({ name: d.name, optional: d.optional, rows: meta[d.name]?.rows ?? null, fetchedAt: meta[d.name]?.fetchedAt ?? null, error: meta[d.name]?.error ?? null, loaded: raw[d.name] != null })),
+    datasets: list.map(d => ({ name: d.name, optional: d.optional, rows: meta[d.name]?.rows ?? null, fetchedAt: meta[d.name]?.fetchedAt ?? null, error: meta[d.name]?.error ?? null, loaded: raw[d.name] != null || loadedNames.has(d.name), source: meta[d.name]?.source ?? null })),
     warnings: store?.warnings ?? [] });
   return { load, refresh, status, get store() { return store; }, get extra() { return extra; }, get datasets() { return list; } };
 }

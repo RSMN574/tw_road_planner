@@ -5,24 +5,32 @@
 // 沒有資料時回 503 TRANSIT_NOT_LOADED，不會假裝有結果。
 import path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
-import { createTransitData } from './transit/snapshot.mjs';
+import { createTransitData, effectiveSelection } from './transit/snapshot.mjs';
 import { buildTransfersCached } from './transit/transfer-engine.mjs';
 import { planTransit, LEG_TYPE, MODE_LABEL } from './transit/raptor.mjs';
 import { ApiError } from './http-util.mjs';
 import { MinHeap } from '../js/heap.js';
 import { stopsInBBox, stopInfo, routeInfo } from './transit/stop-info.mjs';
 
-let td = null, ctx = null, builtKey = '', cfgT = null, injected = false, metaSig = '', metaCheckedAt = 0;
+let td = null, ctx = null, builtKey = '', cfgT = null, injected = false, metaSig = '', metaCheckedAt = 0, selSig = '', selFrom = null, bgMode = false;
 // v1.16：同步工具（或伺服器的定時同步）更新了快取 → 下一次查詢時重新讀取（最多每分鐘檢查一次 meta.json）
+// 大眾運輸快取的「版本」：meta.json（同步寫完資料最後寫）＋ selection.json（同步範圍）。載入資料時記下，之後比對
+function cacheSig() {
+  const dir = path.join(cfgT.cacheDir, 'transit'), one = n => { const p = path.join(dir, n); if (!existsSync(p)) return '-'; const st = statSync(p); return st.mtimeMs + ':' + st.size; };
+  return one('meta.json') + '|' + one('selection.json');
+}
+// 簽章在「載入時」記下（原本是第一次檢查時才記，伺服器先載入、之後才同步的話永遠偵測不到）
 function transitChanged() {
   if (!cfgT || Date.now() - metaCheckedAt < 60e3) return false; metaCheckedAt = Date.now();
-  const f = path.join(cfgT.cacheDir, 'transit', 'meta.json'); if (!existsSync(f)) return false;
-  const st = statSync(f), sg = st.mtimeMs + ':' + st.size; if (!metaSig) { metaSig = sg; return false; } if (sg === metaSig) return false; metaSig = sg; return true;
+  return cacheSig() !== metaSig;
 }
 export function transitConfigure(cfg) { cfgT = cfg; }
+// 計算執行緒用：大眾運輸資料只在背景工作（transitRefresh，沒有逾時）載入與換新；查詢只用已載入的資料，不會在查詢裡讀全台資料而超過 60 秒逾時
+export function transitBackgroundMode(on) { bgMode = !!on; }
+export function _transitCheckNow() { metaCheckedAt = 0; }   // 測試用：不等 1 分鐘就檢查
 // 測試用：直接給一份資料（store＋extra），不讀快取
 export function setTransitData(store, extra = {}, router = null, log = () => {}) { injected = true; ctx = makeContext(store, extra, router, log); builtKey = 'injected'; return ctx.tr.stats; }
-export function resetTransit() { injected = false; ctx = null; td = null; builtKey = ''; }
+export function resetTransit() { injected = false; ctx = null; td = null; builtKey = ''; selSig = ''; metaSig = ''; metaCheckedAt = 0; }
 
 // ---------- 軌道線型：把乘車段切成沿著軌道的線 ----------
 function project(line, lon, lat) {
@@ -118,25 +126,34 @@ export function makeContext(store, extra = {}, router = null, log = () => {}, op
   return { store, tr, router, delays: extra.delays ? extra.delays.delays : null, fareOf, rideGeometry, extra };
 }
 
-function ensure(router) {
+function ensure(router, maintain = !bgMode) {
   if (injected && ctx) { if (router && !ctx.router) ctx = makeContext(ctx.store, ctx.extra, router); return ctx; }
   if (!cfgT) throw new ApiError(503, 'TRANSIT_NOT_LOADED', '大眾運輸規劃尚未設定');
-  if (!td) td = createTransitData({ dir: path.join(cfgT.cacheDir, 'transit'), city: cfgT.transit.city, operators: cfgT.transit.metro, rail: cfgT.transit.rail, extras: true });
-  const store = td.store && !transitChanged() ? td.store : td.load();
+  if (!maintain) { if (ctx) return ctx; const e = new ApiError(503, 'TRANSIT_LOADING', '大眾運輸資料載入中，請 1～2 分鐘後再試'); e.retryAfter = 30; throw e; }
+  // v1.24：沒有設定 TRANSIT_* 時照 transit-sync 寫的 selection.json（例如掛在 server_2：同步了全台，伺服器卻只讀預設的台中）；同步後範圍改了就換一份
+  const dir = path.join(cfgT.cacheDir, 'transit'), changed = !!(td && td.store && transitChanged());
+  if (!td || changed || !td.store) { const s = effectiveSelection(cfgT.transit, dir), sig = JSON.stringify([s.city, s.operators, s.rail]); if (!td || sig !== selSig) { td = createTransitData({ dir, city: s.city, operators: s.operators, rail: s.rail, extras: true }); selSig = sig; selFrom = s.from; } }
+  const reload = !td.store || changed; if (reload) { metaSig = cacheSig(); ctx = null; builtKey = ''; }   // 換新前先放掉舊的（轉乘表、時刻表），記憶體高峰不會是兩份   // 先記簽章再讀：讀的途中又同步的話，下次檢查仍會換新
+  const store = reload ? td.load() : td.store;
   if (!store) throw new ApiError(503, 'TRANSIT_NOT_LOADED', '伺服器沒有大眾運輸資料：先執行 node tools/transit-sync.mjs --rail TRA,THSR --operators TRTC,NTMC,TYMC,KRTC,TMRT,KLRT,NTDLRT,NTALRT --extras（需要 TDX 金鑰）');
   const key = store.version + '|' + (router ? 'osm' : 'none');
   if (!ctx || builtKey !== key) { ctx = makeContext(store, td.extra, router, () => {}, { cacheFile: router ? path.join(cfgT.cacheDir, 'transit', 'transfers.json.gz') : null }); builtKey = key; }
   return ctx;
 }
 // 伺服器啟動時預先建好（全台實測：轉乘約 15 秒，避免第一位使用者等）；沒有資料回傳 false
-export function transitPrepare(router) { try { const c = ensure(router); try { c.store.day(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)); } catch { /* 沒有 day()（測試替身） */ } return true; } catch { return false; } }   // 也先展開今天的班表（全台公車第一次查詢約 5 秒）
+export function transitRefresh(router) {   // 載入／換新（同步後）＋先展開今天的班表（全台公車第一次查詢約 5 秒）；回傳 { ok, version, reloaded } 或 { ok:false, error }
+  const before = builtKey;
+  try { const c = ensure(router, true); try { c.store.day(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)); } catch { /* 沒有 day()（測試替身） */ } return { ok: true, version: c.store.version, reloaded: builtKey !== before }; }
+  catch (e) { return { ok: false, code: e.code || null, error: e.message }; }
+}
+export const transitPrepare = router => (bgMode ? !!ctx : transitRefresh(router).ok);   // 預熱用；計算執行緒裡由 backend 的背景工作載入（這裡不重複讀，也不會在預熱裡當掉）
 // v1.19 公車站牌、經過站牌的路線（預定時刻）、路線站序：即時資料在主執行緒合併（server/transit/bus-realtime.mjs）
 export const transitStops = (bbox, router) => stopsInBBox(ensure(router).store, bbox);
 export function transitStop(uid, router, nowMs = Date.now()) { const r = stopInfo(ensure(router).store, uid, nowMs); if (!r) throw new ApiError(404, 'NO_STOP', `找不到站牌 ${uid}`); return r; }
 export function transitRoute(id, router) { const r = routeInfo(ensure(router).store, id); if (!r) throw new ApiError(404, 'NO_ROUTE_PATTERN', `找不到路線型態 ${id}`); return r; }
 export function transitStatus() {
   const c = ctx; return { loaded: !!c, injected, version: c ? c.store.version : null, stats: c ? c.store.stats : null, transfers: c ? c.tr.stats : null, detail: c ? c.store.detail || null : null,
-    datasets: td ? td.status().datasets : null, warnings: c ? c.store.warnings.slice(0, 50) : [] };
+    scope: td ? { city: td.status().city, operators: td.status().operators, from: selFrom } : null, datasets: td ? td.status().datasets : null, warnings: c ? c.store.warnings.slice(0, 50) : [] };
 }
 // q：from、to（緯度,經度）已解析成 [lat, lon]；departMs；modes（陣列）；maxWalkM；maxTransfers；walkGeometry（預設 true）
 export function transitPlan(q, router) {

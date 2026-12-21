@@ -165,6 +165,26 @@ export function learnRunTimes(patterns) {
   return learned;
 }
 
+// 還是缺站間行駛時間（台北、新北、桃園、台中、台南、高雄的市區公車：TDX 只給起站發車時間、S2S 回 404）：
+// 用站與站的直線距離推估，標示推估（runEstimated＝推估的段數）。沒有這一步，這些公車只能在起站上車、而且到哪一站都下不了車。
+// 速度：2026-12 用全台有實際時刻的市區公車約 1.9 萬段擬合為「45 秒＋直線距離÷37.7 km/h」；那些多是車流較少的縣市，
+// 這裡改用較保守的 25 km/h（中距離站間的第一四分位附近），寧可估慢一點也不要讓人趕不上車
+export const EST_RUN = { baseS: 45, kmh: 25 };
+const havM = (a, b) => { const R = 6371000, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+export function estimateRunTimes(patterns, stops) {
+  const at = new Map(stops.map(x => [x.uid, x])); let pats = 0, segs = 0;
+  for (const p of patterns) {
+    if (!p.trips.length && !p.freqs.length) continue;
+    const n = p.stops.length, rt = p.runTimes ? [...p.runTimes] : new Array(n - 1).fill(null); let k = 0;
+    for (let i = 0; i < n - 1; i++) {
+      if (rt[i] != null) continue; const a = at.get(p.stops[i]), b = at.get(p.stops[i + 1]); if (a?.lat == null || b?.lat == null) continue;
+      rt[i] = Math.round(EST_RUN.baseS + havM(a, b) / (EST_RUN.kmh / 3.6)); k++;
+    }
+    if (k) { p.runTimes = rt; p.runEstimated = k; p.runSource = p.runSource ? p.runSource + '＋缺的站間依站距推估' : '依站距推估（TDX 沒有這條路線的站間行駛時間）'; pats++; segs += k; }
+  }
+  return { patterns: pats, segments: segs };
+}
+
 // 只有部分站有時刻的班次（常見：只給起站發車時間）：有站間行駛時間才往後推算，並標示 est=true（推估）。沒有就維持空白。
 export function fillPartialTrips(patterns) {
   let filled = 0, left = 0;
@@ -192,6 +212,7 @@ export function buildBus(raw, meta = {}) {
   }
   if (raw.s2s) { const r = attachRunTimes(base.patterns, raw.s2s, base.stops, { index }); warnings.push(...r.warnings); stats.s2s = r.patterns; }
   stats.learnedRunTimes = learnRunTimes(base.patterns);
+  stats.estimatedRunTimes = estimateRunTimes(base.patterns, base.stops);
   Object.assign(stats, fillPartialTrips(base.patterns));
   const noService = base.patterns.filter(p => !p.trips.length && !p.freqs.length).length;
   if (noService) warnings.push(`有 ${noService} 個路線型態沒有任何班次或班距資料（標示為「時刻資訊不足」，不代表停駛）`);

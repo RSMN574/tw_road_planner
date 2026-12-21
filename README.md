@@ -665,3 +665,21 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - **機車／重機**：交通方式多一個「重機」按鈕（原本兩種共用一個「機車」按鈕）。
   - 一般機車：不走國道、快速道路；從同向三車道以上的道路左轉，步驟與語音標示「兩段式左轉」（道路交通安全規則第 99 條）。車道數依 OSM `lanes`；沒有車道資料的省道、主要道路標示「可能需兩段式左轉，依現場標誌」；只靠路口標誌規定的兩段式左轉 OSM 沒有資料，無法標示。
   - 大型重機：不走國道，可走快速公路；左轉同汽車。
+
+## v1.24.0：大眾運輸資料改從 MySQL 讀、修正掛在 server_2 時只載入台中公車
+
+- **問題**：正式站（掛在 server_2 的 `/map`）的大眾運輸只有台中公車（14,043 站，沒有捷運、台鐵、高鐵），台北等地規劃結果是空的，網頁看起來像「大眾運輸無法顯示」。原因：
+  1. 掛載模式沒有把 `TRANSIT_CITY`／`TRANSIT_METRO`／`TRANSIT_RAIL` 傳進設定，伺服器一律用預設（台中公車＋台中捷運），只讀這幾種快取檔；用 transit-sync 同步的其他業者資料讀不到。
+  2. 伺服器上的捷運、台鐵、高鐵資料從來沒有同步成功（全部 `loaded: false`、沒有抓取時間）。
+- **修正**：
+  - transit-sync 同步後寫 `CACHE_DIR/transit/selection.json`（這次的縣市、業者、軌道）；伺服器沒有設定 `TRANSIT_*` 時照這份載入，同步後自動換新（不用重啟）。
+  - 掛載模式支援 `BUS_PLANNER_TRANSIT_CITY`、`_METRO`、`_RAIL`、`_SOURCE`、`_SYNC_HOURS`（預設 0＝不自動同步，用排程跑 transit-sync）。
+  - `/api/v1/transit/status` 多了 `scope`（載入範圍與依據）與每種資料的 `source`。
+- **MySQL 來源**：`node tools/transit-sync.mjs --source mysql …`（或 `TRANSIT_SOURCE=mysql`）
+  - 先讀 server_2 的 MySQL：台鐵車站 `Train.Train_Station`、台鐵定期時刻表 `Train.GeneralTrainTimetable`、捷運車站與站序 `Metro.metro_station`／`metro_station_of_line`／`metro_station_of_route`、公車站序 `Bus.stopOfRoute`（依 City）。資料表的列還原成 TDX 格式，後面的建圖與 RAPTOR 不變。
+  - 資料庫沒有的（捷運站間時間、班距、首末班車、站別時刻表、高鐵、票價、當日時刻表、公車班表…）、資料表不存在、欄位不符、或這個業者／縣市沒有資料 → 改向 TDX 取（用 server_2 的 token.txt）；`--mysql-only` 不用 TDX。
+  - 捷運資料表沒有業者欄位：車站依 `StationUID` 前綴（資料表的 `NTMCC` 當成 `NTMC`），站序依站代碼與站名判斷業者，判斷不出來的不收。
+  - `--db-inspect`：列出資料庫的資料表、欄位、筆數，與每種資料會從 MySQL 還是 TDX 來（不同步）。`--mysql-map 檔案.json` 可自訂對照表。
+  - 連線：`TRANSIT_DB_*` ＞ `DB_*` ＞ server_2 根目錄 `.env` 的 `DB_*`；驅動程式用 server_2 已安裝的 mysql2（bus-planner 本身仍不加相依套件）。只執行 SELECT。
+  - 預設對照表只列 server_2 程式碼裡查詢過的資料表；實際欄位以 `--db-inspect` 為準，**還沒有連到真正的 server_2 資料庫測試過**。
+- 測試：`test/transit-mysql.mjs`（假的資料庫與 TDX，22 項）。

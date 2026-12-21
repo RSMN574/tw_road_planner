@@ -245,19 +245,23 @@ async function startFlowPoller(cfg) {
 }
 
 // ---------- 大眾運輸資料定時同步（v1.16）：用子行程跑 tools/transit-sync.mjs（全台公車建資料要 1.5 GB 記憶體，不放在主行程）----------
-function startTransitSync(cfg) {
-  const T = cfg.transit, args = [fileURLToPath(new URL('../tools/transit-sync.mjs', import.meta.url)), '--city', String(T.city || ''), '--operators', T.metro.join(','), '--rail', T.rail.join(','), '--extras'];
+// v1.24：TRANSIT_SOURCE=mysql → 子行程加 --source mysql（先讀 server_2 的 MySQL，沒有的再問 TDX）；沒有設定 TRANSIT_* 時照上次同步的範圍（selection.json）
+export function startTransitSync(cfg) {
+  const T = cfg.transit, script = fileURLToPath(new URL('../tools/transit-sync.mjs', import.meta.url));
+  const argsOf = async () => { const { effectiveSelection } = await import('./transit/snapshot.mjs'), s = effectiveSelection(T, path.join(cfg.cacheDir, 'transit'));
+    return [script, '--city', String(s.city || ''), '--operators', s.operators.join(','), '--rail', s.rail.join(','), '--extras', ...(T.source === 'mysql' ? ['--source', 'mysql'] : [])]; };
   let busy = false;
   const run = async () => {
     if (busy) return; busy = true;
     try {
-      const { resolveToken } = await import('../tools/_tdx.mjs'); if (!resolveToken().getToken) return;
+      if (T.source !== 'mysql') { const { resolveToken } = await import('../tools/_tdx.mjs'); if (!resolveToken().getToken) return; }   // MySQL 來源不一定要 TDX token
+      const args = await argsOf();
       const { spawn } = await import('node:child_process'), t0 = Date.now();
       await new Promise(res => { const p = spawn(process.execPath, ['--max-old-space-size=6144', ...args], { stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
         p.on('close', code => { const m = /同步完成：(\d+) 種資料有變動/.exec(out); console.log(`   大眾運輸同步：${code === 0 ? (m ? m[1] + ' 種資料有變動' : '完成') : '失敗（代碼 ' + code + '）'}，${Math.round((Date.now() - t0) / 1000)} 秒`); res(); }); });
     } catch (e) { console.warn('   大眾運輸同步失敗：' + e.message); } finally { busy = false; }
   };
-  console.log(`   大眾運輸：每 ${cfg.transitSyncHours} 小時自動同步到期的資料（TRANSIT_SYNC_HOURS）`);
+  console.log(`   大眾運輸：每 ${cfg.transitSyncHours} 小時自動同步到期的資料（TRANSIT_SYNC_HOURS${T.source === 'mysql' ? '；先讀 MySQL' : ''}）`);
   setTimeout(run, 60e3).unref(); setInterval(run, cfg.transitSyncHours * 3600e3).unref();
 }
 

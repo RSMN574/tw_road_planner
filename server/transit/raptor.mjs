@@ -44,7 +44,7 @@ function boardNoTrips(ctx, p, pos, date, need) {
 
 // 標籤分兩種（McRAPTOR 常見做法）：搭車抵達（R）與步行抵達（W）。步行轉乘只從「搭車抵達」出發，
 // 所以兩者要分開比較——否則一個較早的「步行抵達」會擋掉較晚的「搭車抵達」，而後者才能再步行轉到別的路線（轉乘集合不是遞移封閉的）
-function raptor(ctx, { t0, date, views, access, egress, maxRounds, modes, fpMaxS }) {
+function raptor(ctx, { t0, date, views, access, egress, maxRounds, modes, fpMaxS, banned = null }) {
   const { store, tr } = ctx, N = store.stops.length, K = maxRounds + 1, bestR = new Float64Array(N).fill(Infinity), bestW = new Float64Array(N).fill(Infinity);
   const tauR = [], tauW = [], parR = [], parW = []; for (let k = 0; k <= K; k++) { tauR.push(new Float64Array(N).fill(Infinity)); tauW.push(new Float64Array(N).fill(Infinity)); parR.push(new Map()); parW.push(new Map()); }
   let marked = new Set(), target = Infinity;
@@ -53,7 +53,7 @@ function raptor(ctx, { t0, date, views, access, egress, maxRounds, modes, fpMaxS
   const delayOf = (p, id) => { if (p.mode !== 'tra' || !ctx.delays) return 0; const d = ctx.delays.get(String(id).replace(/^TRA-/, '')); return d ? d.delayMin * 60 : 0; };
   for (let k = 1; k <= K && marked.size; k++) {
     const Q = new Map();                                                         // 型態 → 最早要掃的位置
-    for (const s of marked) for (const [pi, pos] of store.stopPatterns[s]) { const p = store.patterns[pi]; if (!modes.has(p.mode)) continue; const q = Q.get(pi); if (q === undefined || pos < q) Q.set(pi, pos); }
+    for (const s of marked) for (const [pi, pos] of store.stopPatterns[s]) { const p = store.patterns[pi]; if (!modes.has(p.mode) || (banned && banned.has(pi))) continue; const q = Q.get(pi); if (q === undefined || pos < q) Q.set(pi, pos); }
     const pR = tauR[k - 1], pW = tauW[k - 1], newR = new Set(), newW = new Set();
     // 上一輪在 s 的最早時間與來源；搭車抵達的要預留換車時間
     const from = s => { const r = pR[s] + (pR[s] < Infinity ? (MIN_CHANGE_S[store.stops[s].mode] ?? 60) : 0), w = pW[s]; return r <= w ? { t: r, src: 'R' } : { t: w, src: 'W' }; };
@@ -87,8 +87,9 @@ function raptor(ctx, { t0, date, views, access, egress, maxRounds, modes, fpMaxS
     }
     // 步行轉乘：只從這一輪「搭車抵達」的站出發（不連續走兩段）
     for (const s of newR) for (let q = tr.start[s]; q < tr.start[s + 1]; q++) {
-      const sec = tr.sec[q]; if (sec > fpMaxS && tr.kind[q] !== 1) continue;
-      const j = tr.to[q], at = tauR[k][s] + sec;
+      // 步行轉乘時間上限（fpMaxS）不限軌道↔軌道：那些本來就限 450 m 內，時間長是因為含進出站（例如高鐵台中↔台鐵新烏日約 13 分）
+      const sec = tr.sec[q], j = tr.to[q]; if (sec > fpMaxS && tr.kind[q] !== 1 && (store.stops[s].mode === 'bus' || store.stops[j].mode === 'bus')) continue;
+      const at = tauR[k][s] + sec;
       if (at < bestW[j] && at < bestR[j] && at < target) { tauW[k][j] = at; bestW[j] = at; parW[k].set(j, { t: 'walk', from: s, s: sec, m: tr.m[q] >= 0 ? tr.m[q] : null, kind: tr.kind[q], meta: tr.meta.get(q) || null }); newW.add(j); }
     }
     target = Math.min(target, tgt()); marked = new Set([...newR, ...newW]);
@@ -129,7 +130,7 @@ function finishItinerary(ctx, legs, { date, t0, egress, lastStop, departMs }) {
     if (w >= 30) { out.push({ type: 'WAIT', at: st(l.fromStop), departAt: iso(date, t), arriveAt: iso(date, l.depS), durationS: Math.round(w) }); waitS += w; }
     const stops = []; for (let i = l.bpos; i <= l.apos; i++) stops.push(st(p.stopIdx[i]));
     const fare = ctx.fareOf ? ctx.fareOf(p, store.stops[l.fromStop], store.stops[l.toStop], l.timing) : null; if (fare && Number.isFinite(fare.price)) { fareTotal += fare.price; fares.push(fare); } else fareOk = false;
-    if (l.timing.estimated) notes.add(l.timing.kind === 'frequency' ? `${MODE_LABEL[p.mode]}${p.name ? ' ' + p.name : ''}：沒有時刻表，候車時間依班距推估` : `${MODE_LABEL[p.mode]}${p.name ? ' ' + p.name : ''}：部分站間時間是推估`);
+    if (l.timing.estimated) notes.add(l.timing.kind === 'frequency' ? `${MODE_LABEL[p.mode]}${p.name ? ' ' + p.name : ''}：沒有時刻表，候車時間依班距推估` : p.runEstimated > 0 && p.mode === 'bus' ? `${MODE_LABEL[p.mode]}${p.name ? ' ' + p.name : ''}：只有起站發車時刻，之後各站的時間依站距推估，實際可能有出入` : `${MODE_LABEL[p.mode]}${p.name ? ' ' + p.name : ''}：部分站間時間是推估`);
     if (l.timing.dayUncertain) notes.add(`${MODE_LABEL[p.mode]}${p.name ? ' ' + p.name : ''}：資料沒有註明適用星期`);
     if (l.timing.delayMin) notes.add(`台鐵 ${l.trainNo} 次即時誤點 ${l.timing.delayMin} 分（已計入）`);
     modes.push(p.mode);
@@ -146,16 +147,39 @@ function finishItinerary(ctx, legs, { date, t0, egress, lastStop, departMs }) {
     legs: out, notes: [...notes], estimated: out.some(l => l.estimated || (l.timing && l.timing.estimated)), _key: rides.map(l => `${l.pi}:${l.bpos}:${l.apos}:${l.tripId ?? l.depS}`).join('|') };
 }
 
+// ---------- 替代路線 ----------
+// RAPTOR 每個轉乘次數只留最早抵達的一個方案（台北車站→台北101 只會有捷運）。這裡把最快方案搭的路線（同名、同運具的所有型態，含反向與區間車）
+// 排除後再找兩次，抵達不晚於最快的 max(20 分, 行程時間的 40%) 才列出，標 alternative
+function routeKeyIndex(ctx) {
+  if (ctx._routeKeys) return ctx._routeKeys; const by = new Map(), keyOf = p => p.mode + '|' + (p.operator || '') + '|' + (p.name || p.id);
+  ctx.store.patterns.forEach((p, pi) => { const k = keyOf(p); (by.get(k) || by.set(k, []).get(k)).push(pi); });
+  return (ctx._routeKeys = { by, keyOf });
+}
+function alternatives(ctx, list, rerun, { rounds = 2 } = {}) {
+  if (!list.length) return [];
+  const best = list.reduce((x, y) => (y.arriveAt < x.arriveAt ? y : x)), lim = Date.parse(best.arriveAt) + Math.max(20 * 60, best.totalFromRequestS * 0.4) * 1000;
+  const { by, keyOf } = routeKeyIndex(ctx), banned = new Set(), out = [];
+  const ban = it => { for (const part of it._key.split('|')) { const pi = +part.split(':')[0]; if (Number.isInteger(pi) && ctx.store.patterns[pi]) for (const x of by.get(keyOf(ctx.store.patterns[pi])) || []) banned.add(x); } };
+  ban(best);
+  for (let r = 0; r < rounds; r++) {
+    const its = rerun(new Set(banned)).filter(it => Date.parse(it.arriveAt) <= lim && !list.some(x => x._key === it._key) && !out.some(x => x._key === it._key));
+    if (!its.length) break;
+    const pick = its.reduce((x, y) => (y.arriveAt < x.arriveAt || (y.arriveAt === x.arriveAt && y.transfers < x.transfers) ? y : x));
+    pick.alternative = true; out.push(pick); ban(pick);
+  }
+  return out;
+}
+
 // ---------- 對外 ----------
 // q：{ from: [lat, lon], to: [lat, lon], departMs, maxWalkM（預設 1000）, maxTransfers（預設 4）, modes（陣列，預設全部） }
 export function planTransit(ctx, q) {
   const { store } = ctx, departMs = q.departMs ?? Date.now(), date = dateStrOf(departMs), t0 = Math.round((departMs - midnightMs(date)) / 1000);
   const modes = new Set(q.modes && q.modes.length ? q.modes : Object.keys(LEG_TYPE)), maxRounds = Math.max(1, Math.min(6, q.maxTransfers ?? 4) + 1);
   const views = [{ date, shift: 0, day: store.day(date) }]; if (t0 < 6 * 3600) { const pd = addDays(date, -1); views.push({ date: pd, shift: -DAY_S, day: store.day(pd) }); }   // 凌晨：前一個營運日的 24:xx 班次
-  const runOnce = (maxWalkM, fpMaxS) => {
+  const runOnce = (maxWalkM, fpMaxS, banned = null) => {
     const A = walkTo(ctx, q.from, maxWalkM / WALK_MPS), E = walkTo(ctx, q.to, maxWalkM / WALK_MPS);
     if (!A.res.size || !E.res.size) return { its: [], A, E };
-    const run = raptor(ctx, { t0, date, views: views.map(v => ({ date: v.date, shift: v.shift, day: v.day })), access: A.res, egress: E.res, maxRounds, modes, fpMaxS });
+    const run = raptor(ctx, { t0, date, views: views.map(v => ({ date: v.date, shift: v.shift, day: v.day })), access: A.res, egress: E.res, maxRounds, modes, fpMaxS, banned });
     const its = [];
     for (let k = 1; k <= run.K; k++) {
       let bs = -1, bt = Infinity; for (const [i, e] of E.res) { const v = run.tauR[k][i] + e.s; if (v < bt) { bt = v; bs = i; } }
@@ -168,11 +192,20 @@ export function planTransit(ctx, q) {
   // 合併、去重；Pareto（抵達 × 轉乘 × 步行）
   const all = new Map(); for (const it of [...main.its, ...lessWalk.its]) if (!all.has(it._key)) all.set(it._key, it);
   let list = [...all.values()];
+  const altIts = alternatives(ctx, list, (banned) => runOnce(q.maxWalkM ?? 1000, 600, banned).its);
   // 去掉繞回同一站的方案（例如搭出去再搭回來只為了少走幾步，實測資料會出現），再取 Pareto：步行少不到 300 m 不算「比較好」
   const loops = it => { const seen = new Set(); for (const l of it.legs) if (l.type.endsWith('_RIDE')) { for (const s of [l.from.uid, l.to.uid]) { if (seen.has(s) && s !== l.from.uid) return true; } seen.add(l.from.uid); seen.add(l.to.uid); } return false; };
   list = list.filter(it => !loops(it));
   const WALK_TOL = 300, dom = (b, a) => b.arriveAt <= a.arriveAt && b.transfers <= a.transfers && b.walkM <= a.walkM + WALK_TOL && (b.arriveAt < a.arriveAt || b.transfers < a.transfers || b.walkM < a.walkM - WALK_TOL);
   list = list.filter(a => !list.some(b => b !== a && dom(b, a)));
+  // 替代路線（不搭最快方案的那幾條路線，例如捷運之外的公車）：不參加 Pareto，但同樣不能比最快的晚太多（見 alternatives）
+  for (const it of altIts) if (!list.some(x => x._key === it._key) && !loops(it)) list.push(it);
+  // 下車又搭同一條公車路線（例如 203 → 203）：不算合理的轉乘（台鐵的 routeName 是車種，區間→區間是正常換車，不算）
+  const sameTwice = it => { const r = it.legs.filter(l => l.type.endsWith('_RIDE')); return r.some((l, i) => i && l.mode === 'bus' && r[i - 1].mode === 'bus' && l.routeName && l.routeName === r[i - 1].routeName); };
+  list = list.filter(it => !sameTwice(it));
+  // 繞遠路的方案不列：比最早抵達的晚超過 max(30 分, 最早那個方案行程時間的一半)、又沒有比它少轉乘（例如西門→南港展覽館繞到桃園機場 189 分）；
+  // 比較慢但轉乘比較少的（例如直達公車）照樣保留
+  if (list.length > 1) { const best = list.reduce((x, y) => (y.arriveAt < x.arriveAt ? y : x)), lim = Date.parse(best.arriveAt) + Math.max(30 * 60, best.totalFromRequestS * 0.5) * 1000; list = list.filter(it => Date.parse(it.arriveAt) <= lim || it.transfers < best.transfers); }
   const tag = (name, fn) => { if (!list.length) return; const b = list.reduce((x, y) => (fn(y) < fn(x) ? y : x)); (b.tags ||= []).push(name); };
   const arr = it => Date.parse(it.arriveAt);
   tag('fastest', it => arr(it)); tag('fewestTransfers', it => it.transfers * 1e10 + arr(it)); const fast = list.length ? Math.min(...list.map(arr)) : 0;
