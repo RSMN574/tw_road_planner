@@ -28,8 +28,10 @@ export function workerBackend(cfg, { size = 1, timeoutMs = 60000, quiet = !cfg.l
   let seq = 0, closed = false, cfgRef = cfg, osmInfo = { loaded: false, reason: 'OSM 道路圖尚未載入' }, osmWanted = false;
   // 大眾運輸資料（全台約 1～3 分鐘）只用背景工作載入：沒有逾時，不會被 60 秒逾時中止又重開執行緒、重開後又重讀的循環
   const TRANSIT_OPS = new Set(['osmTransitPlan', 'osmTransitStops', 'osmTransitStop', 'osmTransitRoute']);
+  // 載入大眾運輸時執行緒連續當掉（通常是記憶體不足）→ 停止重試：否則執行緒一直重開、重讀道路圖，連地圖都不能用
+  let transitCrashes = 0, transitOff = null;
   const refreshTransit = w => {
-    if (w.tr.running) return w.tr.p; if (closed || !osmInfo.loaded) return Promise.resolve(); w.tr.running = true; const t0 = Date.now();
+    if (w.tr.running) return w.tr.p; if (closed || !osmInfo.loaded || transitOff) return Promise.resolve(); w.tr.running = true; const t0 = Date.now();
     return w.tr.p = send(w, 'osmTransitRefresh', null, 0).then(r => { w.tr.ready = !!(r && r.ok) || w.tr.ready; w.tr.error = r && !r.ok ? r.error : null; if (r && r.reloaded && !quiet) console.log(`[bus-planner] 大眾運輸資料已載入：版本 ${r.version}，${Date.now() - t0} ms`); })
       .catch(e => { w.tr.error = e.message; }).finally(() => { w.tr.running = false; });
   };
@@ -57,6 +59,10 @@ export function workerBackend(cfg, { size = 1, timeoutMs = 60000, quiet = !cfg.l
     });
     w.on('error', e => console.error('[bus-planner] 背景執行緒錯誤：' + (e && e.message)));
     w.on('exit', () => {
+      if (w.tr.running && !closed && ++transitCrashes >= 2 && !transitOff) {
+        transitOff = `計算執行緒載入大眾運輸資料時當掉 ${transitCrashes} 次（通常是記憶體不足），大眾運輸暫停，地圖與其他功能照常。請縮小同步範圍（例如 --city Taipei,NewTaipei,Taichung,Kaohsiung,InterCity）或調高記憶體，再重新啟動伺服器`;
+        console.error('[bus-planner] ' + transitOff);
+      }
       for (const [id, job] of pending) if (job.w === w) { pending.delete(id); clearTimeout(job.timer); job.reject(new ApiError(503, 'WORKER_RESTARTED', '計算執行緒重新啟動中，請再試一次')); }
       if (closed || workers[i] !== w) return;
       st.restarts++; const nw = spawn(i); workers[i] = nw;
@@ -70,7 +76,7 @@ export function workerBackend(cfg, { size = 1, timeoutMs = 60000, quiet = !cfg.l
   const pick = () => workers.reduce((a, b) => (b.busy < a.busy ? b : a));
   const be = {
     kind: 'worker', size,
-    stats: () => ({ mode: 'worker_threads', size, busy: workers.map(w => w.busy), jobs: st.jobs, errors: st.errors, timeouts: st.timeouts, restarts: st.restarts, maxQueue: st.maxQueue, avgMs: st.jobs ? +(st.totalMs / st.jobs).toFixed(1) : 0 }),
+    stats: () => ({ mode: 'worker_threads', size, transit: { ready: workers.map(w => w.tr.ready), crashes: transitCrashes, off: transitOff }, busy: workers.map(w => w.busy), jobs: st.jobs, errors: st.errors, timeouts: st.timeouts, restarts: st.restarts, maxQueue: st.maxQueue, avgMs: st.jobs ? +(st.totalMs / st.jobs).toFixed(1) : 0 }),
     close: async () => { closed = true; clearInterval(trTimer); await Promise.all(workers.map(w => w.terminate().catch(() => {}))); },
     // OSM 道路圖：各執行緒依序載入（一次一個，避免同時讀好幾份大檔造成記憶體高峰）
     osmInfo: () => osmInfo,
@@ -79,12 +85,14 @@ export function workerBackend(cfg, { size = 1, timeoutMs = 60000, quiet = !cfg.l
     // v1.21 預熱：拆成小步驟，執行緒閒置（沒有排隊的請求）時才送下一步——預熱期間的圖磚、路線請求優先處理，不用等 30 秒
     osmWarmup: async m => { const t0 = Date.now(), steps = osm.warmSteps(m || []), idle = w => new Promise(r => { const k = () => (closed || w.busy === 0 ? r() : setTimeout(k, 25)); k(); });
       await Promise.all(workers.map(async w => { for (const s of steps) { await idle(w); if (closed) return; await send(w, 'osmWarmStep', s, 0).catch(() => {}); } })); return Date.now() - t0; },
+    transitInfo: () => ({ off: transitOff, crashes: transitCrashes, ready: workers.map(w => w.tr.ready) }),
     transitRefresh: () => Promise.all(workers.map(refreshTransit)),   // 立刻檢查大眾運輸資料要不要換新（測試、管理用；平常每 30 秒在閒置時檢查）
     _workers: workers
   };
   for (const op of OSM_OPS) be[op] = async q => {
     if (!osmInfo.loaded) throw new ApiError(503, 'OSM_NOT_LOADED', osmInfo.reason || 'OSM 道路圖尚未載入');
     const w = pick();
+    if (TRANSIT_OPS.has(op) && transitOff && !w.tr.ready) throw new ApiError(503, 'TRANSIT_NOT_LOADED', transitOff);
     if (TRANSIT_OPS.has(op) && !w.tr.ready) {                                     // 還沒載入：開始背景載入，馬上回 503（不讓查詢等到逾時）
       const failed = w.tr.error && !w.tr.running; refreshTransit(w);
       const e = new ApiError(503, failed ? 'TRANSIT_NOT_LOADED' : 'TRANSIT_LOADING', failed ? w.tr.error : '大眾運輸資料載入中，請 1～2 分鐘後再試'); if (!failed) e.retryAfter = 30; throw e;

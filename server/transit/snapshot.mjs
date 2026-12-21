@@ -133,15 +133,22 @@ export function effectiveSelection(T, dir) {
 export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT'], rail = [], extras = false, fetchJson = null, now = () => Date.now(), log = () => {} }) {
   const rawDir = path.join(dir, 'raw'), metaFile = path.join(dir, 'meta.json'), mkList = () => datasetList(city, operators, { rail, extras, date: new Date(now() + 8 * 3600e3).toISOString().slice(0, 10) });
   let list = mkList();
-  let meta = {}, raw = {}, store = null, lastBuildMs = 0, refreshing = null, extra = {};
+  let meta = {}, raw = {}, store = null, lastBuildMs = 0, refreshing = null, extra = {}, loadedNames = new Set();
   const fileOf = d => path.join(rawDir, d.name + '.json.gz');
   const atomic = (f, buf) => { writeFileSync(f + '.tmp', buf); renameSync(f + '.tmp', f); };
+  const readRaw = d => { try { return JSON.parse(gunzipSync(readFileSync(fileOf(d))).toString('utf8')); } catch (e) { log(`[transit] 讀取 ${d.name} 失敗：${e.message}`); return undefined; } };
+  // 伺服器（只讀不抓）：公車的原始資料不先全部讀進來，建到哪個縣市才讀那個縣市、建完就放掉（全台：載入時的記憶體高峰少一大半）
+  const LAZY = Symbol('lazy'), lazyOf = d => ({ [LAZY]: d }), val = v => (v && v[LAZY] ? readRaw(v[LAZY]) : v);
   function rebuild() {
     const t0 = Date.now(), busRaw = {}, metroRaw = {}, railRaw = {}, gis = {}, shared = [], rt = {}, busMeta = {}; let fetchedAt = null;
     for (const d of list) { const v = raw[d.name]; if (v == null) continue; fetchedAt = Math.max(fetchedAt ?? 0, meta[d.name]?.fetchedAt ?? 0);
-      if (d.group === 'bus') { (busRaw[d.src] ??= {})[d.key] = v; if (d.key === 'stopOfRoute') busMeta[d.src] = meta[d.name]?.fetchedAt ?? null; } else if (d.group === 'rail') (railRaw[d.operator] ??= {})[d.key] = v; else if (d.group === 'gis') gis[d.operator] = v;
-      else if (d.group === 'metroShared') shared.push(...v); else if (d.group === 'realtime') rt[d.name] = v; else (metroRaw[d.operator] ??= {})[d.key] = v; }
-    const bus = mergeBus(Object.entries(busRaw).filter(([, r]) => r.stopOfRoute).map(([src, r]) => ({ src, ...buildBus(r, { fetchedAt: busMeta[src] }) })));
+      if (d.group === 'bus') { (busRaw[d.src] ??= {})[d.key] = v; if (d.key === 'stopOfRoute') busMeta[d.src] = meta[d.name]?.fetchedAt ?? null; continue; }
+      const x = val(v); if (x == null) continue;
+      if (d.group === 'rail') (railRaw[d.operator] ??= {})[d.key] = x; else if (d.group === 'gis') gis[d.operator] = x;
+      else if (d.group === 'metroShared') shared.push(...x); else if (d.group === 'realtime') rt[d.name] = x; else (metroRaw[d.operator] ??= {})[d.key] = x; }
+    const busParts = [];
+    for (const [src, r0] of Object.entries(busRaw)) { if (!r0.stopOfRoute) continue; const r = {}; for (const k in r0) { const v = val(r0[k]); if (v != null) r[k] = v; } if (r.stopOfRoute) busParts.push({ src, ...buildBus(r, { fetchedAt: busMeta[src] }) }); }
+    const bus = mergeBus(busParts);
     const metroOps = Object.keys(metroRaw).filter(op => metroRaw[op].station);
     const metros = metroOps.map(op => { const r = metroRaw[op], m = buildMetro(r, { operator: op, fetchedAt: meta[`metro.${op}.station`]?.fetchedAt ?? null }); for (const s of m.stops) s.mode = metroModeOf(op); for (const p of m.patterns) p.mode = metroModeOf(op);   // 輕軌（KLRT、NTDLRT、NTALRT）獨立成 lrt
       if (r.stationTimeTable) m.stats.stationTimetable = attachStationTimetables(m, r.stationTimeTable, { operator: op }); return m; });
@@ -160,11 +167,15 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
   }
   // 從磁碟載入（不連網）。沒有任何檔案時 store 為 null。
   function load() {
+    store = null; extra = {};                                                                     // 先放掉舊的時刻表再讀（全台：不讓新舊兩份同時在記憶體）
     if (existsSync(metaFile)) { try { meta = JSON.parse(readFileSync(metaFile, 'utf8')); } catch { meta = {}; } }
     raw = {};
-    for (const d of list) if (existsSync(fileOf(d))) { try { raw[d.name] = JSON.parse(gunzipSync(readFileSync(fileOf(d))).toString('utf8')); } catch (e) { log(`[transit] 讀取 ${d.name} 失敗：${e.message}`); } }
-    if (!Object.keys(raw).length) { store = null; return null; }
-    return rebuild();
+    // 同步工具（有 fetchJson）：全部讀進來，留給下次 refresh 比對與重建；伺服器：先只記下有哪些檔案，建的時候才讀，建好後不留原始資料
+    for (const d of list) if (existsSync(fileOf(d))) { if (fetchJson) { const v = readRaw(d); if (v !== undefined) raw[d.name] = v; } else raw[d.name] = lazyOf(d); }
+    if (!Object.keys(raw).length) { store = null; loadedNames = new Set(); return null; }
+    loadedNames = new Set(Object.keys(raw)); rebuild();
+    if (!fetchJson) raw = {};
+    return store;
   }
   // 抓到期的資料；有變動才重建。only：只更新指定名稱；force：不管是否到期。
   async function refresh({ force = false, only = null } = {}) {
@@ -196,7 +207,7 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
     return refreshing;
   }
   const status = () => ({ city, operators, version: store?.version ?? null, builtAt: store?.builtAt ?? null, buildMs: lastBuildMs, stats: store?.stats ?? null, detail: store?.detail ?? null,
-    datasets: list.map(d => ({ name: d.name, optional: d.optional, rows: meta[d.name]?.rows ?? null, fetchedAt: meta[d.name]?.fetchedAt ?? null, error: meta[d.name]?.error ?? null, loaded: raw[d.name] != null, source: meta[d.name]?.source ?? null })),
+    datasets: list.map(d => ({ name: d.name, optional: d.optional, rows: meta[d.name]?.rows ?? null, fetchedAt: meta[d.name]?.fetchedAt ?? null, error: meta[d.name]?.error ?? null, loaded: raw[d.name] != null || loadedNames.has(d.name), source: meta[d.name]?.source ?? null })),
     warnings: store?.warnings ?? [] });
   return { load, refresh, status, get store() { return store; }, get extra() { return extra; }, get datasets() { return list; } };
 }

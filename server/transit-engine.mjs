@@ -133,7 +133,7 @@ function ensure(router, maintain = !bgMode) {
   // v1.24：沒有設定 TRANSIT_* 時照 transit-sync 寫的 selection.json（例如掛在 server_2：同步了全台，伺服器卻只讀預設的台中）；同步後範圍改了就換一份
   const dir = path.join(cfgT.cacheDir, 'transit'), changed = !!(td && td.store && transitChanged());
   if (!td || changed || !td.store) { const s = effectiveSelection(cfgT.transit, dir), sig = JSON.stringify([s.city, s.operators, s.rail]); if (!td || sig !== selSig) { td = createTransitData({ dir, city: s.city, operators: s.operators, rail: s.rail, extras: true }); selSig = sig; selFrom = s.from; } }
-  const reload = !td.store || changed; if (reload) metaSig = cacheSig();   // 先記簽章再讀：讀的途中又同步的話，下次檢查仍會換新
+  const reload = !td.store || changed; if (reload) { metaSig = cacheSig(); ctx = null; builtKey = ''; }   // 換新前先放掉舊的（轉乘表、時刻表），記憶體高峰不會是兩份   // 先記簽章再讀：讀的途中又同步的話，下次檢查仍會換新
   const store = reload ? td.load() : td.store;
   if (!store) throw new ApiError(503, 'TRANSIT_NOT_LOADED', '伺服器沒有大眾運輸資料：先執行 node tools/transit-sync.mjs --rail TRA,THSR --operators TRTC,NTMC,TYMC,KRTC,TMRT,KLRT,NTDLRT,NTALRT --extras（需要 TDX 金鑰）');
   const key = store.version + '|' + (router ? 'osm' : 'none');
@@ -146,7 +146,7 @@ export function transitRefresh(router) {   // 載入／換新（同步後）＋�
   try { const c = ensure(router, true); try { c.store.day(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)); } catch { /* 沒有 day()（測試替身） */ } return { ok: true, version: c.store.version, reloaded: builtKey !== before }; }
   catch (e) { return { ok: false, code: e.code || null, error: e.message }; }
 }
-export const transitPrepare = router => transitRefresh(router).ok;
+export const transitPrepare = router => (bgMode ? !!ctx : transitRefresh(router).ok);   // 預熱用；計算執行緒裡由 backend 的背景工作載入（這裡不重複讀，也不會在預熱裡當掉）
 // v1.19 公車站牌、經過站牌的路線（預定時刻）、路線站序：即時資料在主執行緒合併（server/transit/bus-realtime.mjs）
 export const transitStops = (bbox, router) => stopsInBBox(ensure(router).store, bbox);
 export function transitStop(uid, router, nowMs = Date.now()) { const r = stopInfo(ensure(router).store, uid, nowMs); if (!r) throw new ApiError(404, 'NO_STOP', `找不到站牌 ${uid}`); return r; }

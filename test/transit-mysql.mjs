@@ -88,6 +88,8 @@ const DIR = mkdtempSync(path.join(tmpdir(), 'tmysql-')), TDIR = path.join(DIR, '
   ok('報告標示每種資料的來源（MySQL 資料表）', st.action === 'updated' && st.source === 'MySQL Train.Train_Station' && s.datasets.find(d => d.name === 'rail.TRA.general').source === 'MySQL Train.GeneralTrainTimetable', JSON.stringify(st));
   ok('台鐵 2 站、1 班車建進時刻表', s.detail.rail.TRA.stops === 2 && s.detail.rail.TRA.trips === 1, JSON.stringify(s.detail.rail.TRA)); }
 
+{ const rd = S.createTransitData({ dir: TDIR, city: 'Taichung', operators: [], rail: ['TRA'] }), st0 = rd.load(), st = rd.status();   // 伺服器（沒有 fetchJson）：建好後放掉原始資料
+  ok('伺服器讀快取：建好時刻表後不留原始資料（全台省數百 MB），狀態仍標示已載入', st0 && st0.stats.byMode.tra === 2 && st.datasets.find(d => d.name === 'rail.TRA.station').loaded === true, JSON.stringify(st0 && st0.stats.byMode)); }
 console.log('⑤ 伺服器載入範圍：TRANSIT_* ＞ selection.json ＞ 預設');
 { const T = { city: 'Taichung', metro: ['TMRT'], rail: ['TRA', 'THSR'] };
   ok('沒有 selection.json → 預設', S.effectiveSelection({ ...T, explicit: false }, TDIR).from === '預設');
@@ -137,6 +139,12 @@ console.log('⑦ 計算執行緒（WORKERS=1）：大眾運輸資料在背景載
   await be.transitRefresh(); const ts = await be.osmTransitStatus(); let r; try { r = await be.osmTransitStops(q); } catch (e) { r = e; }
   ok('背景載入完成後：照 selection.json 載入（台鐵 2 站），查詢正常回應', ts.loaded && ts.scope.from === 'selection.json' && ts.detail.rail.TRA.stops === 2 && Array.isArray(r.stops), JSON.stringify(ts.scope));
   const st = be.stats(); ok('執行緒沒有逾時、沒有重開', st.timeouts === 0 && st.restarts === 0, JSON.stringify({ timeouts: st.timeouts, restarts: st.restarts }));
+  // 載入大眾運輸時執行緒當掉（正式站：全台資料記憶體不足）：連續 2 次就停止重試，地圖照常
+  for (let k = 0; k < 2; k++) { const w = be._workers[0]; be.transitRefresh(); await w.terminate(); await new Promise(r => setTimeout(r, 50)); }
+  let off; try { await be.osmTransitStops(q); } catch (e) { off = e; }
+  ok('連續當掉 2 次 → 大眾運輸停止重試，回 503 並說明（記憶體不足、縮小範圍）', off && off.code === 'TRANSIT_NOT_LOADED' && /記憶體/.test(off.message) && be.stats().transit.crashes === 2, off && off.message.slice(0, 60));
+  const rt = await be.osmRoute({ from: '24.15,120.65', to: '24.154,120.654', mode: 'car' }).catch(e => e);
+  ok('道路規劃（地圖）照常', rt && rt.routes && rt.routes.length > 0, rt && rt.code);
   await be.close(); }
 mkdirSync(DIR, { recursive: true });
 done();
