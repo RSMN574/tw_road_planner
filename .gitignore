@@ -5,3 +5,6 @@ dist/
 data/osm/raw/*.pbf
 data/osm/raw/*.part
 data/osm/graph/
+
+# 自動部署的伺服器設定（tools/deploy/deploy.env.example）
+tools/deploy/deploy.env
