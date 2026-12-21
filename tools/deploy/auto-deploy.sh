@@ -24,6 +24,8 @@ HEALTH_URL="${DEPLOY_HEALTH_URL:-}"                      # 例：http://127.0.0.
 HEALTH_TIMEOUT_S="${DEPLOY_HEALTH_TIMEOUT_S:-180}"
 STATE_DIR="${DEPLOY_STATE_DIR:-$REPO_DIR/.cache/deploy}"  # .cache 在 .gitignore 裡
 DRY_RUN="${DRY_RUN:-0}"
+# 伺服器自己會改的資料（例如 data/osm/raw/manifest.json＝OSM 下載紀錄，早期誤放進 git）：檢查「有沒有改過的檔案」時不算，程式碼的 commit 不會動到這些
+IGNORE_DIRTY="${DEPLOY_IGNORE_DIRTY:-data/}"
 
 mkdir -p "$STATE_DIR"
 LOG="$STATE_DIR/deploy.log"
@@ -68,7 +70,8 @@ case "$ci" in
 esac
 
 # ---- 伺服器上不能有改過的檔案（不覆蓋）----
-if ! git diff --quiet || ! git diff --cached --quiet; then die "伺服器上有改過、還沒提交的檔案（git status 看是哪些）：不自動部署"; fi
+excl=(); for p in $IGNORE_DIRTY; do excl+=(":(exclude)$p"); done
+if ! git diff --quiet -- . "${excl[@]}" || ! git diff --cached --quiet -- . "${excl[@]}"; then die "伺服器上有改過、還沒提交的檔案（git status 看是哪些；$IGNORE_DIRTY 底下的不算）：不自動部署"; fi
 
 log "→ 部署 ${local_sha:0:7} → $short（$(git log -1 --format=%s "$remote_sha")）"
 [ "$DRY_RUN" = "1" ] && { log "  DRY_RUN=1：只檢查，不部署"; exit 0; }
