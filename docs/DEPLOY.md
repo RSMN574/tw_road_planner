@@ -65,6 +65,7 @@ crontab -e
 - CI 還在跑、或那個 commit 沒有名稱為 `test` 的 CI（例如加入 ci.yml 之前的 commit）→ 等下一次。
 - CI 失敗 → 記下來，不部署，等下一個 commit。
 - 伺服器上有改過、還沒提交的檔案 → 停下來（不覆蓋），記錄寫 ✗；處理完（`git status`）才會繼續。
+  `data/` 底下的不算（例如 `data/osm/raw/manifest.json` 是伺服器自己的 OSM 下載紀錄，會一直被改），程式碼的 commit 不會動到這些；要改範圍用 `DEPLOY_IGNORE_DIRTY`。
 - 伺服器不在 master 分支、或 master 的歷史被改寫（不是快轉）→ 停下來。
 - 部署失敗（打包失敗、pm2 重啟失敗、180 秒內健康檢查沒有回應新版本）→ 切回上一版，這個 commit 不再嘗試。
 
