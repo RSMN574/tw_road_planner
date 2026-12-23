@@ -20,6 +20,7 @@ import { buildSections, matchSections, levelTables, liveBySection, flowOverlay, 
 import { readGz, STATIC_FILE, LIVE_FILE } from './traffic/flow-sync.mjs';
 import { createSpeedLimits } from './osm/speed-limit.mjs';
 import { readBasemap, indexBasemap, basemapTile } from './osm/basemap.mjs';
+import { encodeMvt } from './osm/mvt.mjs';
 
 // ---------- 道路事件（v1.11；tools/traffic-sync.mjs 寫到 CACHE_DIR/traffic/events.json）----------
 let traffic = { events: [], fetchedAt: null, sig: '', injected: false }, ovCache = { key: '', v: null };
@@ -282,6 +283,11 @@ export function osmBuildingTile(q) {
   if (z < 15) return { v: 1, z, x, y, b: [], types: [], names: [], note: '建築只在 z15（512 像素圖磚）以上提供' };
   if (!B) B = readBuildings(bFile);
   return buildingTile(B, z, x, y);
+}
+// MVT 向量圖磚（Flutter App 的 MapLibre 用）：道路＋底圖資訊＋建築合成一張；沒有底圖或建築資料時就少那幾層
+export function osmMvtTile(q) {
+  const roads = osmTile(q), { z, x, y } = roads;
+  return encodeMvt({ z, x, y, roads, base: bmFile ? osmBaseTile(q) : null, buildings: bFile && z >= 15 ? osmBuildingTile(q) : null });
 }
 export const buildingSources = () => BLD_SRC;
 

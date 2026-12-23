@@ -52,6 +52,7 @@ server/      server.mjs（HTTP）、backend.mjs＋route-worker.mjs（背景執�
              traffic/（道路事件、即時路況）、places/（停車場、充電站）、static.mjs、tdx-proxy.mjs、express-mount.mjs
 tools/       setup、osm/（下載、建圖、地標、建築、POI、稽核）、transit-sync、traffic-sync、traffic-flow-sync、places-sync、tdx-audit
 test/        Node 內建功能＋DOM 替身的測試（npm test）；browser-osm.cjs 需要 Playwright
+flutter/     taiwantong_app/（Flutter 手機 App，建置方式見其 README）
 data/        osm/（原始 PBF 與建好的道路圖）；TDX 快取在 CACHE_DIR（預設 .cache/）
 ```
 

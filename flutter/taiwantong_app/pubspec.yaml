@@ -1,0 +1,31 @@
+name: taiwantong_app
+description: 台灣通：全台地圖、路線規劃、導航與大眾運輸
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_tts: ^4.2.5
+  geolocator: ^14.1.2
+  http: ^1.7.0
+  maplibre_gl: ^0.27.1
+  shared_preferences: ^2.5.5
+  url_launcher: ^6.3.2
+  wakelock_plus: ^1.6.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/glyphs/roboto/
+    - assets/licenses/
