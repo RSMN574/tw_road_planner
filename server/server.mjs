@@ -117,7 +117,7 @@ export function createApp(cfg, opts = {}) {
     const root = path.join(cfg.cacheDir, 'tiles'), MAXZ = 12, cleaned = new Set();
     // 資料夾＝道路圖版本；底圖資訊（v1.22）放在裡面的 base-<底圖版本>/，兩種圖磚共用同一個版本資料夾（清理舊版本時不會互刪）
     const dirOf = () => path.join(root, createHash('sha1').update(osmVer()).digest('hex').slice(0, 12));
-    const fileOf = (kind, tm) => path.join(dirOf(), ...(kind === 'base' ? ['base-' + createHash('sha1').update(baseVer()).digest('hex').slice(0, 8)] : []), tm[1], tm[2], tm[3] + '.json');
+    const fileOf = (kind, tm) => path.join(dirOf(), ...(kind === 'base' || kind === 'mvt' ? [kind + '-' + createHash('sha1').update(baseVer()).digest('hex').slice(0, 8)] : []), tm[1], tm[2], tm[3] + (kind === 'mvt' ? '.mvt' : '.json'));
     const usable = (kind, tm) => kind !== 'buildings' && osmVer() && +tm[1] <= MAXZ && (kind !== 'base' || baseVer());
     return {
       // 預先產生全台（含金門、馬祖）z5～maxZ 的道路圖磚與底圖資訊圖磚：已經在磁碟上的略過；一次一張，使用者的請求可以插隊
@@ -150,21 +150,22 @@ export function createApp(cfg, opts = {}) {
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
       // ---- OSM 地圖圖磚：/api/v1/osm/tiles/{z}/{x}/{y}.json（瀏覽器可快取；版本改了 ETag 就變）----
       // v1.11：建築 /api/v1/osm/buildings/{z}/{x}/{y}.json（同樣的快取方式；z 是 512 像素圖磚的層級，≥ 15）
+      // MVT 向量圖磚 /api/v1/osm/mvt/{z}/{x}/{y}.mvt（道路＋底圖＋建築；Flutter App 的 MapLibre 用；見 osm/mvt.mjs）
       // v1.22：底圖資訊 /api/v1/osm/base/{z}/{x}/{y}.json（陸地、水域、綠地、鐵路、界線、地名…；256 像素圖磚的 z）
-      const tm0 = /^\/api\/v1\/osm\/(tiles|buildings|base)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.json$/.exec(p), kind = tm0 ? tm0[1] : null, bld = kind === 'buildings', tm = tm0 && [tm0[0], tm0[2], tm0[3], tm0[4]];
+      const tm0 = /^\/api\/v1\/osm\/(tiles|buildings|base|mvt)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(json|mvt)$/.exec(p), kind = tm0 && (tm0[1] === 'mvt') === (tm0[5] === 'mvt') ? tm0[1] : null, bld = kind === 'buildings', mvt = kind === 'mvt', tm = kind && [tm0[0], tm0[2], tm0[3], tm0[4]];
       if (tm) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '圖磚只接受 GET');
         limitTile(ip);
-        const bv = bld && engine.osmInfo && engine.osmInfo().buildings ? engine.osmInfo().buildings.version || '' : '';
-        const ver = osmVer() + (bld ? '|b' + bv : kind === 'base' ? '|bm' + baseVer() : ''), etag = `"${kind[0]}${createHash('sha1').update(ver).digest('base64url').slice(0, 12)}-${tm[1]}-${tm[2]}-${tm[3]}"`, key = kind[0] + '|' + ver + '|' + tm[1] + '/' + tm[2] + '/' + tm[3];
+        const bv = (bld || mvt) && engine.osmInfo && engine.osmInfo().buildings ? engine.osmInfo().buildings.version || '' : '';
+        const ver = osmVer() + (bld ? '|b' + bv : kind === 'base' ? '|bm' + baseVer() : mvt ? '|mvt1|b' + bv + '|bm' + baseVer() : ''), etag = `"${mvt ? 'v' : kind[0]}${createHash('sha1').update(ver).digest('base64url').slice(0, 12)}-${tm[1]}-${tm[2]}-${tm[3]}"`, key = (mvt ? 'v' : kind[0]) + '|' + ver + '|' + tm[1] + '/' + tm[2] + '/' + tm[3];
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=86400' }); return res.end(); }
         let t = tiles.get(key);
-        if (!t) { const raw = await tileDisk.get(kind, tm) || Buffer.from(JSON.stringify(await dedupe('tile|' + key, () => (bld ? engine.osmBuildingTile : kind === 'base' ? engine.osmBaseTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] })))); t = { raw }; tiles.set(key, t); tileDisk.put(kind, tm, raw); }
+        if (!t) { const raw = await tileDisk.get(kind, tm) || (mvt ? Buffer.from(await dedupe('tile|' + key, () => engine.osmMvtTile({ z: tm[1], x: tm[2], y: tm[3] }))) : Buffer.from(JSON.stringify(await dedupe('tile|' + key, () => (bld ? engine.osmBuildingTile : kind === 'base' ? engine.osmBaseTile : engine.osmTile)({ z: tm[1], x: tm[2], y: tm[3] }))))); t = { raw }; tiles.set(key, t); tileDisk.put(kind, tm, raw); }
         // 壓縮後的版本也快取（同一張圖磚很多人看）
         const ae = String(req.headers['accept-encoding'] || ''), enc = t.raw.length <= 1024 ? null : /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : null;
         if (enc && !t[enc]) t[enc] = enc === 'br' ? zlib.brotliCompressSync(t.raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : zlib.gzipSync(t.raw, { level: 6 });
         const body = enc ? t[enc] : t.raw;
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=86400', ETag: etag, Vary: 'Accept-Encoding', 'Content-Length': body.length, ...(enc ? { 'Content-Encoding': enc } : {}) });
+        res.writeHead(200, { 'Content-Type': mvt ? 'application/vnd.mapbox-vector-tile' : 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=86400', ETag: etag, Vary: 'Accept-Encoding', 'Content-Length': body.length, ...(enc ? { 'Content-Encoding': enc } : {}) });
         return res.end(req.method === 'HEAD' ? undefined : body);
       }
       // ---- API ----

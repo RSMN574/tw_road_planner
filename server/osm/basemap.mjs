@@ -146,7 +146,7 @@ function clipPoly(pts) {                                                        
   return P.map(Math.round);
 }
 // 線段裁切（Liang–Barsky）：每一段各自裁到（加邊界的）圖磚內，相連的段接成同一條線；兩端都在圖磚外、但穿過圖磚的長直線段也保留
-function clipLine(pts) {
+export function clipLine(pts) {
   const lo = -PAD, hi = EXT + PAD, out = []; let cur = null;
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const x0 = pts[i], y0 = pts[i + 1], dx = pts[i + 2] - x0, dy = pts[i + 3] - y0; let t0 = 0, t1 = 1, ok = true;
