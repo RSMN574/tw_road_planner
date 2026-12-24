@@ -139,6 +139,14 @@ void main() {
       await (FontLoader('Glyph')..addFont(Future.value(ByteData.sublistView(font)))).load();
       // 字型沒有的字會畫成同一個「缺字」方塊：比對 cmap 才知道有沒有
       final has = _cmap(ByteData.sublistView(font));
+      // 其他範圍放空白檔：原生地圖要不到字形檔時整塊圖磚都不畫，空白檔只會少那個字
+      for (var r = 0; r < 0x10000; r += 256) {
+        if (_ranges.contains(r)) continue;
+        final stack = Pb()
+          ..bytes(1, 'roboto'.codeUnits)
+          ..bytes(2, '$r-${r + 255}'.codeUnits);
+        File('assets/glyphs/roboto/$r-${r + 255}.pbf').writeAsBytesSync((Pb()..bytes(1, stack.b.toBytes())).b.toBytes());
+      }
       for (final r in _ranges) {
         final stack = Pb()
           ..bytes(1, 'roboto'.codeUnits)

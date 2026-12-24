@@ -9,10 +9,13 @@ import 'map_handle.dart';
 import 'map_style.dart';
 
 class MapView extends StatelessWidget {
-  const MapView({super.key, required this.handle, required this.tiles, required this.dark, this.initial, required this.onTap, required this.onLongPress, required this.onIdle, required this.onGesture});
+  const MapView({super.key, required this.handle, required this.tiles, required this.dark, this.revision = 0, this.initial, required this.onTap, required this.onLongPress, required this.onIdle, required this.onGesture});
   final MapHandle handle;
   final String tiles;
   final bool dark;
+
+  /// 數字改變就重新載入樣式與圖磚（失敗過的圖磚原生地圖不一定會再要）。
+  final int revision;
   final LatLon? initial;
   final void Function(MapHit? hit, LatLon at) onTap;
   final void Function(LatLon at) onLongPress;
@@ -34,7 +37,7 @@ class MapView extends StatelessWidget {
         }
       },
       child: MapLibreMap(
-        styleString: buildMapStyle(tiles: tiles, dark: dark),
+        styleString: buildMapStyle(tiles: tiles, dark: dark, revision: revision),
         initialCameraPosition: p == null ? const CameraPosition(target: MapHandle.taiwanCenter, zoom: MapHandle.taiwanZoom) : CameraPosition(target: LatLng(p.lat, p.lon), zoom: 14.5),
         minMaxZoomPreference: const MinMaxZoomPreference(5.2, 19.5),
         cameraTargetBounds: CameraTargetBounds(LatLngBounds(southwest: const LatLng(21.3, 117.9), northeast: const LatLng(26.5, 122.9))),

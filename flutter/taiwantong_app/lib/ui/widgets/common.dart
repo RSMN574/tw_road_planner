@@ -1,5 +1,6 @@
 // 共用元件：底部面板、載入／空白／失敗狀態、小標籤、圖示對應
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api.dart';
 import '../../state/app_model.dart';
@@ -182,4 +183,20 @@ void showMessage(BuildContext context, String text, {String? action, VoidCallbac
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text), persist: false, action: action == null ? null : SnackBarAction(label: action, onPressed: onAction!)));
+}
+
+/// 地圖資料的版權說明：地圖看得到的時候一定要顯示。
+class Attribution extends StatelessWidget {
+  const Attribution({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return Material(
+      color: s.surface.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(4),
+      child: InkWell(
+        onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text('© OpenStreetMap contributors', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11, color: s.onSurface))),
+      ),
+    );
+  }
 }

@@ -64,7 +64,7 @@ Object _width({double extra = 0}) => [
 
 String get _assetRoot => Platform.isIOS ? 'asset://Frameworks/App.framework/flutter_assets' : 'asset://flutter_assets';
 
-String buildMapStyle({required String tiles, required bool dark, bool buildings3d = true}) {
+String buildMapStyle({required String tiles, required bool dark, bool buildings3d = true, int revision = 0}) {
   final p = dark ? _dark : _light, c = dark ? AppColors.dark : AppColors.light;
   const src = 'osm', font = ['roboto'];
   final route = _hex(c.route.toARGB32()), routeCase = _hex(c.routeCasing.toARGB32()), alt = _hex(c.routeAlt.toARGB32()), done = _hex(c.routeDone.toARGB32());
@@ -77,7 +77,7 @@ String buildMapStyle({required String tiles, required bool dark, bool buildings3
   final flow = ['match', ['get', 'level'], 2, _hex(c.slow.toARGB32()), 3, _hex(c.jam.toARGB32()), 4, _hex(c.jam.toARGB32()), route];
 
   return jsonEncode({
-    'version': 8, 'name': dark ? 'taiwantong-dark' : 'taiwantong-light', 'glyphs': '$_assetRoot/assets/glyphs/{fontstack}/{range}.pbf',
+    'version': 8, 'name': 'taiwantong-${dark ? 'dark' : 'light'}-$revision', 'glyphs': '$_assetRoot/assets/glyphs/{fontstack}/{range}.pbf',
     'sources': {
       src: {'type': 'vector', 'tiles': [tiles], 'minzoom': 5, 'maxzoom': 16, 'bounds': [117.5, 21.0, 123.5, 26.8], 'attribution': '© OpenStreetMap contributors'},
       for (final s in MapSources.all) s: {'type': 'geojson', 'data': {'type': 'FeatureCollection', 'features': <Object>[]}},

@@ -86,6 +86,10 @@ class AppModel extends ChangeNotifier {
   ServerState server = ServerState.checking;
   Map<String, dynamic>? health;
   String serverMessage = '';
+
+  /// 連線恢復時加 1，讓地圖重新載入。
+  int mapRevision = 0;
+  bool _mapStale = false;
   bool _disposed = false;
 
   // ---- 伺服器 ----
@@ -106,6 +110,12 @@ class AppModel extends ChangeNotifier {
     }
     if (a != api || _disposed) return; // 檢查期間換了伺服器
     server = s;
+    if (s != ServerState.ok) {
+      _mapStale = true;
+    } else if (_mapStale) {
+      _mapStale = false;
+      mapRevision++;
+    }
     notifyListeners();
   }
 

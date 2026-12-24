@@ -46,11 +46,14 @@ abstract final class VoiceText {
 }
 
 class Announcement {
-  const Announcement(this.text, this.priority, this.key);
+  const Announcement(this.text, this.priority, this.key, {this.clearsQueue = false});
   final String text, key;
 
   /// 3＝一定要播（偏航、抵達）、2＝現在轉彎、1＝預告。
   final int priority;
+
+  /// 排在前面還沒播的提示都不用播了（抵達後不該再說「即將抵達」）。
+  final bool clearsQueue;
 }
 
 /// 提示距離（公尺）依交通方式。
@@ -110,7 +113,7 @@ class Announcer {
       case NavEvent.backOnRoute:
         say('已回到路線上', 2, 'back');
       case NavEvent.arrived:
-        say('您已抵達目的地', 3, 'arrived');
+        speak(const Announcement('您已抵達目的地', 3, 'arrived', clearsQueue: true));
       case NavEvent.stepPassed:
         if (passed?.step.type == 'waypoint') say('已抵達途經點，繼續前往下一站', 3, 'wp-${passed!.step.waypoint}');
       case NavEvent.update:
@@ -142,6 +145,7 @@ class VoiceQueue {
     bool dup(String k) => _recent[k] != null && now - _recent[k]! < _dedupeMs;
     if (!force && (dup(a.key) || dup('t:${a.text}'))) return false;
     _recent[a.key] = _recent['t:${a.text}'] = now;
+    if (a.clearsQueue) _items.clear();
     final i = _items.indexWhere((x) => x.a.priority < a.priority);
     _items.insert(i < 0 ? _items.length : i, (a: a, ts: now, ttl: a.priority >= 3 ? 20000 : a.priority == 2 ? 12000 : 7000));
     if (_items.length > _max) _items.removeLast();

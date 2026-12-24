@@ -15,6 +15,7 @@ import 'package:taiwantong_app/core/nav_route.dart';
 import 'package:taiwantong_app/core/navigation_engine.dart';
 import 'package:taiwantong_app/data/models.dart';
 import 'package:taiwantong_app/data/settings.dart';
+import 'package:taiwantong_app/services/voice_service.dart';
 import 'package:taiwantong_app/state/app_model.dart';
 import 'package:taiwantong_app/state/panels.dart';
 import 'package:taiwantong_app/theme/app_theme.dart';
@@ -66,6 +67,45 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(MethodChannel(n), (c) async => switch (c.method) { 'isLocationServiceEnabled' => true, 'checkPermission' => 2, _ => null });
     }
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(const EventChannel('flutter.baseflow.com/geolocator_updates'), MockStreamHandler.inline(onListen: (_, _) {}));
+  });
+
+  test('連線恢復後地圖會重新載入；一直正常就不重載', () async {
+    var up = false;
+    final app = await model((r) => !up ? throw http.ClientException('x') : r.url.path.endsWith('.mvt') ? http.Response.bytes(const [], 200) : ok({'version': '1'}));
+    await app.checkServer();
+    expect((app.server, app.mapRevision), (ServerState.offline, 0));
+    up = true;
+    await app.checkServer();
+    expect((app.server, app.mapRevision), (ServerState.ok, 1));
+    await app.checkServer();
+    expect(app.mapRevision, 1);
+    app.dispose();
+  });
+
+  test('語音：引擎不認 zh-TW 時改用 zh-CN；都沒有才說不能播', () async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Future<(String?, String?)> run(Set<String> supported) async {
+      String? used;
+      messenger.setMockMethodCallHandler(const MethodChannel('flutter_tts'), (c) async {
+        if (c.method == 'setLanguage') used = c.arguments as String;
+        return c.method == 'isLanguageAvailable' ? supported.contains(c.arguments) : 1;
+      });
+      final v = VoiceService();
+      await v.prepare();
+      return (used, v.unavailable);
+    }
+
+    expect(await run({'zh-TW', 'zh-CN'}), ('zh-TW', null));
+    expect(await run({'zh-CN'}), ('zh-CN', null));
+    final (used, why) = await run({'en-US'});
+    expect(used, isNull);
+    expect(why, contains('沒有安裝中文語音'));
+  });
+
+  test('每個字元範圍都有字形檔（少一個，原生地圖就有圖磚畫不出來）', () {
+    for (var r = 0; r < 0x10000; r += 256) {
+      expect(File('assets/glyphs/roboto/$r-${r + 255}.pbf').existsSync(), isTrue, reason: '$r');
+    }
   });
 
   testWidgets('首頁：啟動、伺服器太舊的提示、開面板再返回', (t) async {
