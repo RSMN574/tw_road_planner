@@ -1,4 +1,4 @@
-// 語音播報：手機內建的文字轉語音（zh-TW）；播報內容與順序由 core/voice.dart 決定
+// 語音播報：手機內建的文字轉語音（優先 zh-TW）；播報內容與順序由 core/voice.dart 決定
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -18,13 +18,21 @@ class VoiceService extends ChangeNotifier {
 
   Future<bool> _setup() async {
     try {
-      final ok = await _tts.isLanguageAvailable('zh-TW');
-      if (ok != true && ok != 1) {
+      // 有些手機（例如小米內建引擎）只認 zh-CN：同樣是國語，也讀得出繁體字
+      String? language;
+      for (final l in const ['zh-TW', 'zh-CN', 'zh']) {
+        final ok = await _tts.isLanguageAvailable(l);
+        if (ok == true || ok == 1) {
+          language = l;
+          break;
+        }
+      }
+      if (language == null) {
         unavailable = '手機沒有安裝中文語音，請到系統設定的「文字轉語音」下載';
         notifyListeners();
         return false;
       }
-      await _tts.setLanguage('zh-TW');
+      await _tts.setLanguage(language);
       await _tts.awaitSpeakCompletion(true);
       if (Platform.isAndroid) {
         await _tts.setAudioAttributesForNavigation();

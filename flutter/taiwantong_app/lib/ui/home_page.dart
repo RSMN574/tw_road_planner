@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/geo.dart';
 import '../data/models.dart';
@@ -110,7 +109,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           body: Stack(children: [
             Positioned.fill(
               child: MapView(
-                key: ValueKey(app.api.base), handle: app.map, tiles: app.api.tileTemplate, dark: dark, initial: app.location.position,
+                key: ValueKey(app.api.base), handle: app.map, tiles: app.api.tileTemplate, dark: dark, revision: app.mapRevision, initial: app.location.position,
                 onTap: (h, at) => _onTap(app, h, at), onLongPress: (at) => _onLongPress(app, at), onIdle: app.onMapIdle,
                 onGesture: () {
                   final p = app.panel;
@@ -118,10 +117,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 },
               ),
             ),
-            if (top is! NavPanel) Positioned(left: 8, bottom: _attributionBottom(context, top, pad), child: const _Attribution()),
+            if (top is! NavPanel) Positioned(left: 8, bottom: _attributionBottom(context, top, pad), child: const Attribution()),
             if (top == null) const _HomeOverlay(),
             if (top != null) Positioned.fill(child: ListenableBuilder(key: ObjectKey(top), listenable: top, builder: (_, _) => _view(top))),
-            if (top is NavPanel) Positioned(left: 8, bottom: pad.bottom + 100, child: const _Attribution()),
           ]),
         ),
       ),
@@ -136,21 +134,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   static Widget _view(PanelModel p) => switch (p) {
         PlacePanel() => PlaceView(p), ResultsPanel() => ResultsView(p), StopPanel() => StopView(p), BusRoutePanel() => BusRouteView(p), PlanPanel() => PlanView(p), ItineraryPanel() => ItineraryView(p), NavPanel() => NavView(p), _ => const SizedBox.shrink(),
       };
-}
-
-class _Attribution extends StatelessWidget {
-  const _Attribution();
-  @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return Material(
-      color: s.surface.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(4),
-      child: InkWell(
-        onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text('© OpenStreetMap contributors', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11, color: s.onSurface))),
-      ),
-    );
-  }
 }
 
 class _HomeOverlay extends StatelessWidget {

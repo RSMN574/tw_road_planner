@@ -46,24 +46,32 @@ class _NavViewState extends State<NavView> {
           ),
         ),
       Positioned(top: pad.top + 8, left: 10, right: 10, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: _Banner(p)))),
-      if (!arrived) ...[
-        Positioned(left: 12, bottom: pad.bottom + 124, child: _Speed(p)),
-        Positioned(
-          right: 12, bottom: pad.bottom + 124,
-          child: Column(children: [
-            MapButton(icon: app.settings.voice ? Icons.volume_up : Icons.volume_off, label: app.settings.voice ? '關閉語音' : '開啟語音', onPressed: () {
-              final on = !app.settings.voice;
-              app.settings.setVoice(on);
-              on ? app.voice.say(const Announcement('語音已開啟', 3, 'voice-on')) : app.voice.stop();
-            }),
-            const SizedBox(height: 10),
-            MapButton(icon: app.settings.headingUp ? Icons.navigation : Icons.explore, label: app.settings.headingUp ? '改成北方朝上' : '改成車頭朝上', onPressed: () => p.setHeadingUp(!app.settings.headingUp)),
-            const SizedBox(height: 10),
-            if (p.following) MapButton(icon: Icons.route, label: '看整條路線', onPressed: p.overview) else MapButton(icon: Icons.my_location, label: '回到目前位置', active: true, onPressed: p.recenter),
-          ]),
-        ),
-      ],
-      Positioned(left: 0, right: 0, bottom: 0, child: _Bottom(p)),
+      // 由下往上排：面板變高（例如多一行說明）時，上面的東西跟著往上移
+      Positioned(
+        left: 0, right: 0, bottom: 0,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          if (!arrived)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                _Speed(p),
+                Column(children: [
+                  MapButton(icon: app.settings.voice ? Icons.volume_up : Icons.volume_off, label: app.settings.voice ? '關閉語音' : '開啟語音', onPressed: () {
+                    final on = !app.settings.voice;
+                    app.settings.setVoice(on);
+                    on ? app.voice.say(const Announcement('語音已開啟', 3, 'voice-on')) : app.voice.stop();
+                  }),
+                  const SizedBox(height: 10),
+                  MapButton(icon: app.settings.headingUp ? Icons.navigation : Icons.explore, label: app.settings.headingUp ? '改成北方朝上' : '改成車頭朝上', onPressed: () => p.setHeadingUp(!app.settings.headingUp)),
+                  const SizedBox(height: 10),
+                  if (p.following) MapButton(icon: Icons.route, label: '看整條路線', onPressed: p.overview) else MapButton(icon: Icons.my_location, label: '回到目前位置', active: true, onPressed: p.recenter),
+                ]),
+              ]),
+            ),
+          const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 4), child: Attribution()),
+          _Bottom(p),
+        ]),
+      ),
     ]);
   }
 }

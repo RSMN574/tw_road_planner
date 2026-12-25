@@ -76,7 +76,7 @@ class PlanView extends StatelessWidget {
     if (v!.routes.isEmpty) return const [MessageView(icon: Icons.wrong_location_outlined, text: '找不到可以走的路線', detail: '起點或終點附近可能沒有這種交通方式能走的路')];
     final r = panel.route!;
     return [
-      for (final (i, x) in v.routes.indexed) _RouteCard(x, selected: i == panel.selected, onTap: () => panel.select(i)),
+      for (final (i, x) in v.routes.indexed) _RouteCard(x, mode: panel.mode, selected: i == panel.selected, onTap: () => panel.select(i)),
       if (v.notes.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 4), child: Text(v.notes.last, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant))),
       ExpansionTile(shape: const Border(), title: Text('逐步指示（${r.steps.length}）'), children: [for (final s in r.steps) StepTile(s)]),
     ];
@@ -189,7 +189,8 @@ class _Ends extends StatelessWidget {
 }
 
 class _RouteCard extends StatelessWidget {
-  const _RouteCard(this.r, {required this.selected, required this.onTap});
+  const _RouteCard(this.r, {required this.mode, required this.selected, required this.onTap});
+  final String mode;
   final NavRoute r;
   final bool selected;
   final VoidCallback onTap;
@@ -224,7 +225,7 @@ class _RouteCard extends StatelessWidget {
                 ].join('・'), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
                 const SizedBox(height: 8),
                 Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (r.flowKnownM > 0) Tag('含即時路況', color: c.live, icon: Icons.sensors) else Tag('依速限推估，未含路況', color: c.estimate),
+                  if (r.flowKnownM > 0) Tag('含即時路況', color: c.live, icon: Icons.sensors) else Tag(switch (mode) { 'car' || 'moto' => '依速限推估，未含路況', 'bike' => '依騎乘速度推估', _ => '依步行速度推估' }, color: c.estimate),
                   if (closed > 0) Tag('封閉路段 ${fmtDist(closed)}', color: c.jam, icon: Icons.block),
                   if (jam > 100) Tag('壅塞 ${fmtDist(jam)}', color: c.jam, icon: Icons.traffic),
                   if (slow > 300) Tag('車多 ${fmtDist(slow)}', color: c.slow),

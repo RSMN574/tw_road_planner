@@ -19,6 +19,11 @@ dependencies:
   url_launcher: ^6.3.2
   wakelock_plus: ^1.6.1
 
+# Android 的中文地名要用手機字型繪製，見 ../third_party/maplibre_gl/README.md
+dependency_overrides:
+  maplibre_gl:
+    path: ../third_party/maplibre_gl
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
