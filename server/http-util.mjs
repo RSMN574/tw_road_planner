@@ -1,5 +1,6 @@
 // http-util.mjs — 統一回應格式、錯誤、請求參數、限流、LRU 快取、請求去重
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import zlib from 'node:zlib';
 
 // 回應壓縮：瀏覽器支援 br／gzip 且內容 > 1 KB 時壓縮（路線幾何、公車清單這類大 JSON 可小 5～10 倍）
@@ -69,7 +70,9 @@ export function deduper() {
   run.shared = 0; run.inflight = inflight; return run;
 }
 
-export function clientIp(req, trustProxy) {
-  if (trustProxy) { const f = req.headers['x-forwarded-for']; if (f) return String(f).split(',')[0].trim(); }
+// header：CDN 給的真實 IP（Cloudflare 是 cf-connecting-ip）。X-Forwarded-For 的第一個值用戶自己可以填，只靠它限流躲得掉
+export function clientIp(req, trustProxy, header = '') {
+  if (trustProxy) { const c = header && String(req.headers[header] || '').trim(); if (c && isIP(c)) return c;
+    const f = req.headers['x-forwarded-for']; if (f) return String(f).split(',')[0].trim(); }
   return req.socket.remoteAddress || '?';
 }

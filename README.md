@@ -144,6 +144,8 @@ Caddy 會自動申請憑證，完成後開 `https://maps.example.com`。**不用
 | `GET /api/v1/poi/search｜nearby｜detail｜categories`、`GET /api/v1/poi/live?ids=` | 店家與停車／充電地點；即時剩餘車位、空槍 |
 | `GET /api/v1/traffic/flow`、`GET /api/v1/traffic/events` | 即時路況（圖層／統計）、道路事件 |
 | `POST /api/v1/admin/reload` | 重新載入 OSM 道路圖（`Authorization: Bearer <ADMIN_TOKEN>`） |
+| `POST /api/v1/client/token` | 換用戶端短期權杖：App 傳 `{client:'app', device}`，之後放 `X-Client-Token` 標頭；網頁傳 `{client:'web'}`，存在 HttpOnly Cookie |
+| `GET /api/v1/admin/clients` | 請求來源統計：App、網頁、沒有權杖、其他網站（`Authorization: Bearer <ADMIN_TOKEN>`） |
 | `GET /tdx/api/<TDX 路徑>` | TDX 代理（token 快取、401 自動換新、相同請求合併、15 秒快取） |
 
 **已移除（v1.18，回 `410 GONE`，訊息指出替代的 API）**：`/api/v1/route`、`/api/v1/transit`、`/api/v1/multimodal`、`/api/v1/geocode`、`/api/v1/reverse`、`/api/v1/nearby-roads`、`/api/v1/traffic`。
@@ -152,6 +154,8 @@ Caddy 會自動申請憑證，完成後開 `https://maps.example.com`。**不用
 
 ### 安全
 金鑰只在 `.env`（伺服器端）；靜態檔白名單（不會送出 `server/`、`.env`、`package.json`、`data/`）；擋 `../` 路徑穿越；每 IP 限流；請求大小上限；安全標頭（nosniff、Permissions-Policy 只允許本站使用定位、HTTPS 時送 HSTS）；預設不開放跨網域（`CORS_ORIGINS` 才開）。
+
+**用戶端權杖（`CLIENT_AUTH`，第 1 階段）**：目前只記錄請求來源、**不阻擋任何請求**，每小時在主控台印一行 `[client-auth]` 摘要。換權杖還不需要證明身分，所以不能當成「確定是自己的 App」；要等接上 Turnstile（網頁）與 App Check（App）後才會支援阻擋。
 
 ### 測試
 `test/server.mjs`（`npm test` 內）：靜態檔壓縮／ETag／白名單、`data/` 不公開、舊 API 回 410、錯誤碼、限流、TDX 代理（假的上游：token 快取、請求合併、401 重試、金鑰不外流）、管理用重新載入。OSM 路線 API 在 `test/server-osm.mjs`、`test/osm-v111.mjs`、`test/via.mjs`（用 `test/fixtures/osm/tw-mini.osm.pbf` 建的測試路網）。**Docker 映像在這個環境沒有實際建置過。**
@@ -171,7 +175,7 @@ app.use('/bus-planner', busPlanner());                                 // 緊接
 - **TDX**：直接讀 server_2 由 cron 更新的 `token.txt`（`TOKEN_FILE`），不另外取 token；網頁看不到 token。
 - **道路圖**：放在 `bus-planner/data/osm/graph/`，在背景執行緒載入，不擋住原本 API。記憶體會加在同一個 Node 程序上，PM2 的記憶體上限要一起調。
 - **dist**：沒有 dist 時會自動改用原始碼（ES Modules）提供網頁；想用打包版就在伺服器上跑 `node bus-planner/build.mjs`。
-- **設定**（都加 `BUS_PLANNER_` 前綴，全部可省略）：`BUS_PLANNER_DATA_DIR`、`BUS_PLANNER_RATE_LIMIT_PER_MIN`（預設 120）、`BUS_PLANNER_WORKERS`（預設 1）、`BUS_PLANNER_OSM_WARM`、`BUS_PLANNER_LOG`（預設 0）、`BUS_PLANNER_ADMIN_TOKEN`。
+- **設定**（都加 `BUS_PLANNER_` 前綴，全部可省略）：`BUS_PLANNER_DATA_DIR`、`BUS_PLANNER_RATE_LIMIT_PER_MIN`（預設 120）、`BUS_PLANNER_WORKERS`（預設 1）、`BUS_PLANNER_OSM_WARM`、`BUS_PLANNER_LOG`（預設 0）、`BUS_PLANNER_ADMIN_TOKEN`、`BUS_PLANNER_CLIENT_AUTH`（預設 observe）、`BUS_PLANNER_CLIENT_TOKEN_SECRET`、`BUS_PLANNER_CLIENT_IP_HEADER`（預設 `cf-connecting-ip`）。
 - **測試**：在 server_2 根目錄執行 `node bus-planner/test/server2-mount.mjs`（不在 server_2 裡時會略過）。
 
 ---

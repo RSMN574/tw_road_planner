@@ -27,6 +27,9 @@ export function readConfig(env = process.env) {
     cacheDir: path.resolve(env.CACHE_DIR || path.join(ROOT, '.cache')),
     tls: env.TLS_CERT && env.TLS_KEY ? { cert: env.TLS_CERT, key: env.TLS_KEY } : null,
     trustProxy: bool(env.TRUST_PROXY, false),                  // 放在 Caddy／Nginx 後面時設 1，才會用 X-Forwarded-For 判斷用戶 IP
+    clientIpHeader: String(env.CLIENT_IP_HEADER || '').trim().toLowerCase(),   // 前面有 Cloudflare 時設 cf-connecting-ip（TRUST_PROXY=1 才有作用）
+    // 用戶端權杖（見 client-auth.mjs）：observe＝只記錄來源、不阻擋；off＝關閉
+    clientAuth: { mode: String(env.CLIENT_AUTH || 'observe').trim().toLowerCase(), secret: env.CLIENT_TOKEN_SECRET || '' },
     corsOrigins: (env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),   // 預設不開放跨網域（同網域的網頁不需要）
     rateLimit: num(env.RATE_LIMIT_PER_MIN, 120), tdxRateLimit: num(env.TDX_RATE_LIMIT_PER_MIN, 60),
     // 全台 OSM 道路圖（tools/osm/osm-build.mjs 產生）：OSM=0 關閉；OSM_GRAPH_DIR 預設 data/osm/graph；OSM_WARM：啟動時先建好的運具（逗號分隔，空白＝不預熱）
