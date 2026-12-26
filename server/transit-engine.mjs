@@ -8,6 +8,7 @@ import { existsSync, statSync } from 'node:fs';
 import { createTransitData, effectiveSelection } from './transit/snapshot.mjs';
 import { buildTransfersCached } from './transit/transfer-engine.mjs';
 import { planTransit, LEG_TYPE, MODE_LABEL } from './transit/raptor.mjs';
+import { createBikeNet } from './transit/bike-engine.mjs';
 import { ApiError } from './http-util.mjs';
 import { MinHeap } from '../js/heap.js';
 import { stopsInBBox, stopInfo, routeInfo } from './transit/stop-info.mjs';
@@ -123,7 +124,7 @@ export function makeContext(store, extra = {}, router = null, log = () => {}, op
     }
     return g || { coords: stops.map(s => [s.lon, s.lat]), source: '站與站之間直線（沒有線型資料）' };
   };
-  return { store, tr, router, delays: extra.delays ? extra.delays.delays : null, fareOf, rideGeometry, extra };
+  return { store, tr, router, bikes: createBikeNet(extra.bikes, { store, tr, router }), delays: extra.delays ? extra.delays.delays : null, fareOf, rideGeometry, extra };
 }
 
 function ensure(router, maintain = !bgMode) {
@@ -143,7 +144,7 @@ function ensure(router, maintain = !bgMode) {
 // 伺服器啟動時預先建好（全台實測：轉乘約 15 秒，避免第一位使用者等）；沒有資料回傳 false
 export function transitRefresh(router) {   // 載入／換新（同步後）＋先展開今天的班表（全台公車第一次查詢約 5 秒）；回傳 { ok, version, reloaded } 或 { ok:false, error }
   const before = builtKey;
-  try { const c = ensure(router, true); try { c.store.day(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)); } catch { /* 沒有 day()（測試替身） */ } return { ok: true, version: c.store.version, reloaded: builtKey !== before }; }
+  try { const c = ensure(router, true); try { c.store.day(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)); } catch { /* 沒有 day()（測試替身） */ } if (c.bikes) c.bikes.warm(); return { ok: true, version: c.store.version, reloaded: builtKey !== before }; }
   catch (e) { return { ok: false, code: e.code || null, error: e.message }; }
 }
 export const transitPrepare = router => (bgMode ? !!ctx : transitRefresh(router).ok);   // 預熱用；計算執行緒裡由 backend 的背景工作載入（這裡不重複讀，也不會在預熱裡當掉）
@@ -158,12 +159,13 @@ export function transitStatus() {
 // q：from、to（緯度,經度）已解析成 [lat, lon]；departMs；modes（陣列）；maxWalkM；maxTransfers；walkGeometry（預設 true）
 export function transitPlan(q, router) {
   const c = ensure(router), modes = (q.modes || []).filter(m => LEG_TYPE[m]);
-  const r = planTransit(c, { from: q.from, to: q.to, departMs: q.departMs, modes, maxWalkM: q.maxWalkM ?? (cfgT && cfgT.transit ? cfgT.transit.maxWalkM : 1000), maxTransfers: q.maxTransfers });
+  const r = planTransit(c, { from: q.from, to: q.to, departMs: q.departMs, modes, maxWalkM: q.maxWalkM ?? (cfgT && cfgT.transit ? cfgT.transit.maxWalkM : 1000), widen: q.maxWalkM == null, maxTransfers: q.maxTransfers, bike: q.bike, noRent: q.noRent, noReturn: q.noReturn });
   // 步行段的實際路徑（畫地圖用）：起終點在 OSM 步行路網上實際走一次
-  if (router && q.walkGeometry !== false) for (const it of r.itineraries.slice(0, 6)) {
+  if (router && q.walkGeometry !== false) for (const it of r.itineraries) {
     let prev = q.from;
     for (const l of it.legs) {
       const end = l.to && l.to.lat != null ? [l.to.lat, l.to.lon] : l.to && l.to.name === '終點' ? q.to : null;
+      if (l.type === 'BIKE_RIDE') { l.geometry ||= { coords: [[l.from.lon, l.from.lat], [l.to.lon, l.to.lat]], source: '直線' }; prev = [l.to.lat, l.to.lon]; continue; }
       if ((l.type === 'WALK' || l.type === 'TRANSFER') && end && prev) { const w = router.route({ from: prev, to: end, profile: 'foot', steps: false }); l.geometry = w.error ? { coords: [[prev[1], prev[0]], [end[1], end[0]]], source: '直線（步行路網找不到路）' } : { coords: w.coords.map(([lo, la]) => [+lo.toFixed(6), +la.toFixed(6)]), source: 'OSM 步行路徑' }; }
       if (l.to && l.to.lat != null) prev = [l.to.lat, l.to.lon]; else if (l.at) prev = [l.at.lat, l.at.lon];
     }

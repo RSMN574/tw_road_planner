@@ -171,10 +171,10 @@ export function learnRunTimes(patterns) {
 // 這裡改用較保守的 25 km/h（中距離站間的第一四分位附近），寧可估慢一點也不要讓人趕不上車
 export const EST_RUN = { baseS: 45, kmh: 25 };
 const havM = (a, b) => { const R = 6371000, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
-export function estimateRunTimes(patterns, stops) {
-  const at = new Map(stops.map(x => [x.uid, x])); let pats = 0, segs = 0;
+export function estimateRunTimes(patterns, stops, { force = false, at = new Map(stops.map(x => [x.uid, x])) } = {}) {
+  let pats = 0, segs = 0;
   for (const p of patterns) {
-    if (!p.trips.length && !p.freqs.length) continue;
+    if (!force && !p.trips.length && !p.freqs.length) continue;
     const n = p.stops.length, rt = p.runTimes ? [...p.runTimes] : new Array(n - 1).fill(null); let k = 0;
     for (let i = 0; i < n - 1; i++) {
       if (rt[i] != null) continue; const a = at.get(p.stops[i]), b = at.get(p.stops[i + 1]); if (a?.lat == null || b?.lat == null) continue;
@@ -203,6 +203,28 @@ export function fillPartialTrips(patterns) {
   return { filled, stillPartial: left };
 }
 
+// 回程沒有班次（實測 2026-12：台北 626、新北 421 個型態，幾乎都是回程）：TDX 只給去程的發車時間，車子到終點後開回來。
+// 同一條子路線、方向相反、起站就在去程終點附近（≤ RETURN.nearM）時，用「去程抵達終點的時間＋掉頭」當回程發車，標示推估（derived＝'return'）；班距也照抄。
+// 不是同一條子路線的不推（不能確定那個變體有沒有開）。沒有這一步，這些公車只能去、不能回
+export const RETURN = { nearM: 800, turnS: 180 };
+export function deriveReturnTrips(patterns, stops) {
+  const at = new Map(stops.map(x => [x.uid, x])), by = new Map(), key = (p, d) => `${p.subRouteUID || p.routeUID}|${d}`; let pats = 0, trips = 0;
+  for (const p of patterns) if ((p.trips.length || p.freqs.length) && (p.direction === 0 || p.direction === 1) && !by.has(key(p, p.direction))) by.set(key(p, p.direction), p);
+  for (const p of patterns) {
+    if (p.trips.length || p.freqs.length || (p.direction !== 0 && p.direction !== 1)) continue;
+    const o = by.get(key(p, 1 - p.direction)); if (!o || o.returnOf) continue; const a = at.get(o.stops[o.stops.length - 1]), b = at.get(p.stops[0]);
+    if (a?.lat == null || b?.lat == null || havM(a, b) > RETURN.nearM) continue;
+    estimateRunTimes([p], stops, { force: true, at }); const n = p.stops.length, off = new Array(n).fill(0); if (!p.runTimes || p.runTimes.some(x => x == null)) continue;
+    for (let i = 1; i < n; i++) off[i] = off[i - 1] + p.runTimes[i - 1];
+    const end = o.stops.length - 1, span = o.runTimes ? o.runTimes.reduce((x, y) => x + (y ?? 0), 0) : 0;
+    for (const t of o.trips) { const t0 = t.arr[end]; if (!Number.isFinite(t0)) continue; const times = Int32Array.from(off, x => Math.round(t0 + RETURN.turnS + x));   // 到站＝離站，共用同一個陣列（省記憶體）
+      p.trips.push({ ...t, id: t.id != null ? t.id + 'R' : null, arr: times, dep: times, partial: false, est: true, derived: 'return' }); trips++; }
+    for (const f of o.freqs) p.freqs.push({ ...f, start: f.start + span, end: f.end + span, derived: 'return' });
+    if (p.trips.length || p.freqs.length) { p.returnOf = o.id; pats++; }
+  }
+  return { patterns: pats, trips };
+}
+
 // 一次做完：raw = { stopOfRoute, schedule, daily, dailyStop, s2s }
 export function buildBus(raw, meta = {}) {
   const base = normalizeStopOfRoute(raw.stopOfRoute || [], { fetchedAt: meta.fetchedAt }), index = indexPatterns(base.patterns), warnings = [...base.warnings], stats = {};
@@ -214,6 +236,7 @@ export function buildBus(raw, meta = {}) {
   stats.learnedRunTimes = learnRunTimes(base.patterns);
   stats.estimatedRunTimes = estimateRunTimes(base.patterns, base.stops);
   Object.assign(stats, fillPartialTrips(base.patterns));
+  stats.derivedReturn = deriveReturnTrips(base.patterns, base.stops);
   const noService = base.patterns.filter(p => !p.trips.length && !p.freqs.length).length;
   if (noService) warnings.push(`有 ${noService} 個路線型態沒有任何班次或班距資料（標示為「時刻資訊不足」，不代表停駛）`);
   stats.stops = base.stops.length; stats.patterns = base.patterns.length; stats.trips = base.patterns.reduce((a, p) => a + p.trips.length, 0); stats.noService = noService;

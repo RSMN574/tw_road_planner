@@ -44,7 +44,13 @@ export function dayMask(sd) {
   return seen ? mask : null;
 }
 // 這個班次／班距在 dateStr 這天有沒有開？遮罩為 null（資料沒說）→ 回傳 null，由呼叫端決定並標示「不確定」
-export const runsOn = (mask, dateStr) => mask === null || mask === undefined ? null : !!(mask & (1 << weekdayOf(dateStr)));
+// 路線搜尋一次要問幾十萬次，同一天的星期幾記住就好
+let wdDate = '', wdBit = 0;
+export function runsOn(mask, dateStr) {
+  if (mask === null || mask === undefined) return null;
+  if (dateStr !== wdDate) { wdBit = 1 << weekdayOf(dateStr); wdDate = dateStr; }
+  return !!(mask & wdBit);
+}
 
 // 現在這個時刻可能屬於哪些營運日：今天，以及（凌晨時）前一天的 24:xx 班次
 export function serviceDatesAt(ms) {
