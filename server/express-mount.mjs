@@ -22,6 +22,8 @@ export function busPlanner(opts = {}) {
     STATIC_DIR: E('STATIC_DIR', existsSync(path.join(dist, 'index.html')) ? dist : ROOT),
     CACHE_DIR: E('CACHE_DIR', path.join(ROOT, '.cache')),
     TRUST_PROXY: E('TRUST_PROXY', '1'),                       // 原伺服器在 Nginx 後面（app.set('trust proxy', 1)）
+    CLIENT_IP_HEADER: E('CLIENT_IP_HEADER', 'cf-connecting-ip'),   // rsmn574.com 前面是 Cloudflare；沒有這個標頭時退回 X-Forwarded-For
+    CLIENT_AUTH: E('CLIENT_AUTH', 'observe'), CLIENT_TOKEN_SECRET: E('CLIENT_TOKEN_SECRET', ''),
     LOG: E('LOG', '0'), RATE_LIMIT_PER_MIN: E('RATE_LIMIT_PER_MIN', '120'), TDX_RATE_LIMIT_PER_MIN: E('TDX_RATE_LIMIT_PER_MIN', '60'),
     WORKERS: E('WORKERS', '1'), WORKER_TIMEOUT_MS: E('WORKER_TIMEOUT_MS', '60000'),           // 路線計算放背景執行緒：不卡 server_2 的其他請求
     OSM: E('OSM', '1'), OSM_GRAPH_DIR: E('OSM_GRAPH_DIR', 'osm/graph'), OSM_WARM: E('OSM_WARM', 'car'),   // 全台 OSM 道路圖（tools/osm/osm-build.mjs 建好的 data/osm/graph）

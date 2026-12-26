@@ -10,6 +10,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { loadDotEnv, readConfig } from './config.mjs';
 import { ApiError, Lru, clientIp, deduper, fail, ok, params, rateLimiter, rid, sendJson } from './http-util.mjs';
+import { clientAuthFrom } from './client-auth.mjs';
 import { createStatic } from './static.mjs';
 import { createTdxProxy } from './tdx-proxy.mjs';
 import { createBackend } from './backend.mjs';
@@ -29,6 +30,7 @@ export function createApp(cfg, opts = {}) {
   const stat = createStatic(cfg), cache = new Lru(300, 10 * 60e3), dedupe = deduper();
   const engine = opts.backend || createBackend(cfg);                                  // 路線計算：主執行緒（WORKERS=0）或背景執行緒（見 backend.mjs）
   const limitApi = rateLimiter(cfg.rateLimit), limitTdx = rateLimiter(cfg.tdxRateLimit), limitTile = rateLimiter(cfg.rateLimit ? cfg.rateLimit * 20 : 0), started = Date.now(), counters = { requests: 0, cacheHits: 0, errors: 0 };
+  const auth = clientAuthFrom(cfg), limitToken = rateLimiter(20);                 // 用戶端權杖：第 1 階段只統計來源，不阻擋
   const tiles = new Lru(600, 24 * 3600e3);                                        // OSM 地圖圖磚（壓縮前的 JSON）
 
   // 相同參數＋相同 OSM 圖版本 → 直接回快取（重建圖後自動失效）；同時進來的相同請求共用一次計算
@@ -84,6 +86,15 @@ export function createApp(cfg, opts = {}) {
     'GET /api/v1/traffic/flow': q => osmCall('trafficFlow', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, engine.osmTrafficFlow),
     'GET /api/v1/traffic/events': q => engine.osmTrafficEvents(q).then(d => ({ data: d })),
     'GET /api/v1/osm/search': q => osmCall('search', q, engine.osmSearch),
+    // 換短期權杖：App 拿回應裡的 token 放 X-Client-Token；網頁只放 HttpOnly Cookie（網頁上的程式碼讀不到）
+    ...(auth ? { 'POST /api/v1/client/token': (q, req, res) => {
+      const { token, ...info } = auth.issue({ client: q.client, device: q.device }); if (info.client === 'app') return { data: { token, ...info } };
+      res.setHeader('Set-Cookie', auth.cookie(token, !!cfg.tls || (cfg.trustProxy && req.headers['x-forwarded-proto'] === 'https'))); return { data: info };
+    } } : {}),
+    'GET /api/v1/admin/clients': (q, req) => {
+      if (!cfg.adminToken || req.headers.authorization !== 'Bearer ' + cfg.adminToken) throw new ApiError(401, 'UNAUTHORIZED', '需要 ADMIN_TOKEN');
+      return { data: auth ? auth.stats() : { mode: 'off' } };
+    },
     'POST /api/v1/admin/reload': (q, req) => {
       if (!cfg.adminToken || req.headers.authorization !== 'Bearer ' + cfg.adminToken) throw new ApiError(401, 'UNAUTHORIZED', '需要 ADMIN_TOKEN');
       return engine.osmLoad(cfg).catch(e => ({ loaded: false, error: e.message })).then(o => { cache.clear(); tiles.clear(); return { data: { reloaded: true, osm: o } }; });
@@ -102,7 +113,7 @@ export function createApp(cfg, opts = {}) {
   }
   const corsHeaders = req => {
     const o = req.headers.origin; if (!o || !cfg.corsOrigins.length) return {};
-    if (cfg.corsOrigins.includes('*') || cfg.corsOrigins.includes(o)) return { 'Access-Control-Allow-Origin': cfg.corsOrigins.includes('*') ? '*' : o, Vary: 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Accept', 'Access-Control-Max-Age': '600' };
+    if (cfg.corsOrigins.includes('*') || cfg.corsOrigins.includes(o)) return { 'Access-Control-Allow-Origin': cfg.corsOrigins.includes('*') ? '*' : o, Vary: 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Accept, X-Client-Token', 'Access-Control-Max-Age': '600' };
     return {};
   };
   const security = (req) => {
@@ -140,7 +151,7 @@ export function createApp(cfg, opts = {}) {
       } };
   })();
   const handler = async function (req, res) {
-    const t0 = process.hrtime.bigint(), id = rid(), ip = clientIp(req, cfg.trustProxy); counters.requests++;
+    const t0 = process.hrtime.bigint(), id = rid(), ip = clientIp(req, cfg.trustProxy, cfg.clientIpHeader); counters.requests++;
     for (const [k, v] of Object.entries({ ...security(req), ...corsHeaders(req), 'X-Request-Id': id })) res.setHeader(k, v);
     res.on('finish', () => { if (cfg.log) console.log(`${new Date().toISOString()} ${ip} ${req.method} ${req.url.slice(0, 160)} ${res.statusCode} ${(Number(process.hrtime.bigint() - t0) / 1e6).toFixed(1)}ms`); });
     let url; try { url = new URL('http://x' + (req.url.startsWith('/') ? req.url : '/' + req.url)); } catch { return fail(res, new ApiError(400, 'BAD_URL', '網址格式錯誤'), { requestId: id }); }
@@ -155,6 +166,7 @@ export function createApp(cfg, opts = {}) {
       const tm0 = /^\/api\/v1\/osm\/(tiles|buildings|base|mvt)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(json|mvt)$/.exec(p), kind = tm0 && (tm0[1] === 'mvt') === (tm0[5] === 'mvt') ? tm0[1] : null, bld = kind === 'buildings', mvt = kind === 'mvt', tm = kind && [tm0[0], tm0[2], tm0[3], tm0[4]];
       if (tm) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '圖磚只接受 GET');
+        if (auth) auth.observe(req, 'tile');
         limitTile(ip);
         const bv = (bld || mvt) && engine.osmInfo && engine.osmInfo().buildings ? engine.osmInfo().buildings.version || '' : '';
         const ver = osmVer() + (bld ? '|b' + bv : kind === 'base' ? '|bm' + baseVer() : mvt ? '|mvt1|b' + bv + '|bm' + baseVer() : ''), etag = `"${mvt ? 'v' : kind[0]}${createHash('sha1').update(ver).digest('base64url').slice(0, 12)}-${tm[1]}-${tm[2]}-${tm[3]}"`, key = (mvt ? 'v' : kind[0]) + '|' + ver + '|' + tm[1] + '/' + tm[2] + '/' + tm[3];
@@ -172,13 +184,17 @@ export function createApp(cfg, opts = {}) {
       if (p.startsWith('/api/')) {
         const h = API[`${req.method === 'HEAD' ? 'GET' : req.method} ${p.replace(/\/+$/, '')}`];
         if (!h) { const any = Object.keys(API).some(k => k.endsWith(' ' + p.replace(/\/+$/, ''))); throw any ? new ApiError(405, 'METHOD_NOT_ALLOWED', `${p} 不支援 ${req.method}`) : new ApiError(404, 'NOT_FOUND', `沒有這個 API：${p}`); }
+        const own = /^\/api\/v1\/(health|client|admin)(\/|$)/.test(p);           // 健康檢查、換權杖、管理：不算用戶端用量
+        if (auth && !own) auth.observe(req, 'api');
+        if (p.startsWith('/api/v1/client/')) limitToken(ip);
         if (!p.endsWith('/health')) limitApi(ip);
-        const ms0 = Date.now(), q = await params(req, url), r = await h(q, req);
+        const ms0 = Date.now(), q = await params(req, url), r = await h(q, req, res);
         return ok(res, r.data, { requestId: id, ms: Date.now() - ms0, cached: !!r.cached, osmVersion: osmVer() });
       }
       // ---- TDX 代理 ----
       if (p.startsWith('/tdx/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'TDX 代理只接受 GET');
+        if (auth) auth.observe(req, 'tdx');
         limitTdx(ip);
         try { const r = await tdx.handle(req.url.slice('/tdx/api'.length)); res.writeHead(r.status, { 'Content-Type': r.type, 'Cache-Control': 'no-store', 'X-Cache': r.cached ? 'HIT' : 'MISS' }); return res.end(req.method === 'HEAD' ? undefined : r.body); }
         catch (e) { throw new ApiError(e.status || 502, e.code || 'UPSTREAM_ERROR', e.message); }
