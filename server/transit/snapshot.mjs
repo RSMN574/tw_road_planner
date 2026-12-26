@@ -12,6 +12,7 @@ import { buildBus } from './bus-provider.mjs';
 import { buildMetro, LINE_TRANSFER_OPS } from './metro-provider.mjs';
 export { LINE_TRANSFER_OPS };
 import { createStore } from './timetable-store.mjs';
+import { BIKE_CITIES, normalizeBikes } from './bike-engine.mjs';
 import { buildRail, attachStationTimetables, railTransfers, railFares, railShapes, traDelays, metroModeOf } from './rail-provider.mjs';
 
 const H = 3600e3;
@@ -55,6 +56,8 @@ export function datasetList(city = 'Taichung', operators = ['TMRT'], { rail = []
     for (const sys of ['TRTC_NTMC', 'KRTC']) out.push({ name: `metroShared.${sys}.transferStations`, group: 'metroShared', key: 'transferStations', operator: sys, path: `/Rail/Metro/TransferStations/${sys}?%24format=JSON`, ttlMs: 7 * 24 * H, optional: true });
     for (const op of [...new Set([...operators, ...rail])]) if (OAS_GIS_LINE_ENUM.includes(op)) out.push({ name: `gis.${op}.line`, group: 'gis', key: 'line', operator: op, path: `/V3/Map/Rail/Network/Line/OperatorCode/${op}?%24format=JSON`, ttlMs: 30 * 24 * H, optional: true });
   }
+  // YouBike 站點（v1.25）：同步範圍裡有公共自行車資料的縣市；即時車輛數不在這裡（bike-live.mjs 查詢時才抓）
+  if (extras) for (const c of srcs) if (BIKE_CITIES.includes(c)) out.push({ name: `bike.${c}.station`, group: 'bike', key: 'station', src: c, path: `/Bike/Station/City/${c}?%24format=JSON`, ttlMs: 24 * H, optional: true });
   // 台鐵、高鐵：當日時刻表的路徑含日期（每天換一次）
   const day = date || new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   for (const op of rail) {
@@ -140,10 +143,11 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
   // 伺服器（只讀不抓）：公車的原始資料不先全部讀進來，建到哪個縣市才讀那個縣市、建完就放掉（全台：載入時的記憶體高峰少一大半）
   const LAZY = Symbol('lazy'), lazyOf = d => ({ [LAZY]: d }), val = v => (v && v[LAZY] ? readRaw(v[LAZY]) : v);
   function rebuild() {
-    const t0 = Date.now(), busRaw = {}, metroRaw = {}, railRaw = {}, gis = {}, shared = [], rt = {}, busMeta = {}; let fetchedAt = null;
+    const t0 = Date.now(), busRaw = {}, metroRaw = {}, railRaw = {}, gis = {}, shared = [], rt = {}, busMeta = {}, bikes = []; let fetchedAt = null;
     for (const d of list) { const v = raw[d.name]; if (v == null) continue; fetchedAt = Math.max(fetchedAt ?? 0, meta[d.name]?.fetchedAt ?? 0);
       if (d.group === 'bus') { (busRaw[d.src] ??= {})[d.key] = v; if (d.key === 'stopOfRoute') busMeta[d.src] = meta[d.name]?.fetchedAt ?? null; continue; }
       const x = val(v); if (x == null) continue;
+      if (d.group === 'bike') { for (const s of normalizeBikes(x, d.src)) bikes.push(s); continue; }
       if (d.group === 'rail') (railRaw[d.operator] ??= {})[d.key] = x; else if (d.group === 'gis') gis[d.operator] = x;
       else if (d.group === 'metroShared') shared.push(...x); else if (d.group === 'realtime') rt[d.name] = x; else (metroRaw[d.operator] ??= {})[d.key] = x; }
     const busParts = [];
@@ -161,7 +165,7 @@ export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT']
     if (rails[0]) rails[0].transfers.push(...xfer); else if (metros[0]) metros[0].transfers.push(...xfer);
     store = createStore({ bus, metros, rails, builtAt: now(), datasetHashes: Object.fromEntries(list.map(d => [d.name, meta[d.name]?.hash ?? null])) });
     store.detail = { bus: bus?.stats ?? null, metro: Object.fromEntries(metros.map((m, i) => [metroOps[i], { ...m.stats, missing: m.missing }])), rail: Object.fromEntries(rails.map(r => [r.patterns[0]?.operator || r.stops[0]?.operator, { ...r.stats, missing: r.missing }])), crossTransfers: xfer.length };
-    extra = { shapes: Object.entries(gis).flatMap(([op, v]) => railShapes(v, op, 'TDX GIS v3 Map/Rail/Network/Line')), fares: Object.fromEntries(Object.entries(railRaw).filter(([, r]) => r.odFare).map(([op, r]) => [op, railFares(r.odFare, op)])),
+    extra = { bikes, shapes: Object.entries(gis).flatMap(([op, v]) => railShapes(v, op, 'TDX GIS v3 Map/Rail/Network/Line')), fares: Object.fromEntries(Object.entries(railRaw).filter(([, r]) => r.odFare).map(([op, r]) => [op, railFares(r.odFare, op)])),
       metroFares: Object.fromEntries(metroOps.filter(op => metroRaw[op].odFare).map(op => [op, metroRaw[op].odFare])), delays: rt['realtime.TRA.liveDelay'] ? traDelays(rt['realtime.TRA.liveDelay'], now()) : null };
     lastBuildMs = Date.now() - t0; return store;
   }

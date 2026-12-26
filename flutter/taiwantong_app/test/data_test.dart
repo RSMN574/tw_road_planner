@@ -34,6 +34,15 @@ void main() {
       expect(i.legs[3].from.name, '秋紅谷(專用道)');
       expect(i.legs[1].stopList, hasLength(16));
     });
+    test('YouBike 接駁：借還車站、騎車距離、即時車輛數；全程騎車', () async {
+      final r = await fixture('transit_plan_bike').transitPlan(a, b, modes: {'bus', 'bike'});
+      final i = r.itineraries.first, l = i.legs.singleWhere((l) => l.isBike);
+      expect((l.from.name, l.to.name), ('YouBike 文華路86巷文華路口', 'YouBike 新光/遠百'));
+      expect(i.bikeM, l.distanceM);
+      expect((l.bikeLive!.bikes, l.bikeLive!.docks), (7, 18));
+      expect(l.coords.length, greaterThan(2));
+      expect(r.bikeOnly!.live!.bikes, 12);
+    });
     test('台鐵轉高鐵：車次、票價', () async {
       final r = await fixture('transit_plan_rail').transitPlan(a, b, modes: {'tra'});
       final i = r.itineraries.first, rides = i.legs.where((l) => l.isRide).toList();

@@ -14,10 +14,13 @@ import 'bus_panels.dart';
 const travelModes = [('car', '開車', Icons.directions_car), ('transit', '大眾運輸', Icons.directions_transit), ('moto', '機車', Icons.two_wheeler), ('bike', '單車', Icons.pedal_bike), ('walk', '步行', Icons.directions_walk)];
 
 IconData legIcon(String type) => switch (type) {
-      'BUS_RIDE' => Icons.directions_bus, 'METRO_RIDE' => Icons.subway, 'LIGHT_RAIL_RIDE' => Icons.tram, 'TRAIN_RIDE' => Icons.train, 'THSR_RIDE' => Icons.directions_railway, 'WAIT' => Icons.hourglass_empty, 'TRANSFER' => Icons.transfer_within_a_station, _ => Icons.directions_walk,
+      'BUS_RIDE' => Icons.directions_bus, 'METRO_RIDE' => Icons.subway, 'LIGHT_RAIL_RIDE' => Icons.tram, 'TRAIN_RIDE' => Icons.train, 'THSR_RIDE' => Icons.directions_railway, 'BIKE_RIDE' => Icons.pedal_bike, 'WAIT' => Icons.hourglass_empty, 'TRANSFER' => Icons.transfer_within_a_station, _ => Icons.directions_walk,
     };
 Color legColor(String type) => Color(int.parse((legColors[type] ?? '#64748b').substring(1), radix: 16) | 0xff000000);
-const _tags = {'recommended': '建議', 'fastest': '最快', 'fewestTransfers': '最少轉乘', 'leastWalking': '最少步行', 'cheapest': '最便宜'};
+const _tags = {'recommended': '建議', 'fastest': '最快', 'fewestTransfers': '最少轉乘', 'leastWalking': '最少步行', 'cheapest': '最便宜', 'bike': '含 YouBike', 'later': '下一班'};
+
+/// 「現在可借 5 輛、可還 12 位」；沒有即時資料是 null。
+String? bikeLiveText(BikeLive? v) => v == null ? null : '現在可借 ${v.bikes} 輛${v.docks == null ? '' : '、可還 ${v.docks} 位'}';
 
 class PlanView extends StatelessWidget {
   const PlanView(this.panel, {super.key});
@@ -91,6 +94,12 @@ class PlanView extends StatelessWidget {
     return [
       if (v!.itineraries.isEmpty) MessageView(icon: Icons.directions_transit, text: '找不到大眾運輸方案', detail: v.notes.isEmpty ? '這個時間之後可能沒有班次，或附近沒有車站' : v.notes.join('\n')),
       if (v.walkOnlyM != null && v.walkOnlyS != null) ListTile(leading: const Icon(Icons.directions_walk), title: Text('全程步行約 ${fmtDuration(v.walkOnlyS!)}'), subtitle: Text(fmtDist(v.walkOnlyM!)), onTap: () => panel.setMode('walk')),
+      if (v.bikeOnly case final b?)
+        ListTile(
+          leading: const Icon(Icons.pedal_bike), title: Text('全程 YouBike 約 ${fmtDuration(b.durationS)}'),
+          subtitle: Text(['${b.from.name} → ${b.to.name}', '騎 ${fmtDist(b.distanceM)}、走 ${fmtDist(b.walkM)}', ?bikeLiveText(b.live)].join('\n')),
+        ),
+      if (v.itineraries.isNotEmpty) for (final n in v.notes) Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(n, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant))),
       for (final (i, x) in v.itineraries.indexed)
         _ItineraryCard(x, onTap: () {
           panel.selected = i;
@@ -305,7 +314,7 @@ class _ItineraryCard extends StatelessWidget {
               ]),
               const SizedBox(height: 8),
               Text([
-                it.transfers == 0 ? '不用轉乘' : '轉乘 ${it.transfers} 次', '步行 ${fmtDist(it.walkM)}', if (it.waitS >= 60) '候車 ${fmtDuration(it.waitS)}',
+                it.transfers == 0 ? '不用轉乘' : '轉乘 ${it.transfers} 次', '步行 ${fmtDist(it.walkM)}', if (it.bikeM > 0) '騎車 ${fmtDist(it.bikeM)}', if (it.waitS >= 60) '候車 ${fmtDuration(it.waitS)}',
                 if (it.fareTotal != null) it.fareComplete ? '${it.fareTotal} 元' : '票價不完整',
               ].join('・'), style: t.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
               if (it.tags.isNotEmpty || it.estimated)
@@ -375,6 +384,18 @@ class _LegTile extends StatelessWidget {
       'WALK' || 'TRANSFER' => [
           Text('${l.type == 'TRANSFER' ? '轉乘步行' : '步行'} ${fmtDuration(l.durationS)}${l.distanceM > 0 ? '（${fmtDist(l.distanceM)}）' : ''}', style: t.textTheme.titleSmall),
           Text('$from → $to', style: muted),
+        ],
+      'BIKE_RIDE' => [
+          LineBadge(l),
+          const SizedBox(height: 6),
+          Text('${fmtClock(l.departAt)}  ${l.from.name} 借車', style: t.textTheme.titleSmall),
+          Text('${fmtClock(l.arriveAt)}  ${l.to.name} 還車', style: t.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('${fmtDist(l.distanceM)}・${fmtDuration(l.durationS)}（含借還車）', style: muted),
+            Tag('推估', color: c.estimate),
+          ]),
+          if (bikeLiveText(l.bikeLive) case final x?) Text(x, style: muted),
         ],
       _ => [
           Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [LineBadge(l), if (l.headsign != null) Text('往 ${l.headsign}')]),

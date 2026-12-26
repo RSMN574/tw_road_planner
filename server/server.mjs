@@ -48,6 +48,17 @@ export function createApp(cfg, opts = {}) {
       const fetchJson = opts.busFetch || (await import('./transit/snapshot.mjs')).createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: tk.getToken });
       rtCache.v = createRealtimeCache({ maxCallsPerMin: cfg.realtime.maxCallsPerMin, now: opts.now }); busRt = createBusRealtime({ fetchJson, cache: rtCache.v, now: opts.now });
     } catch { busRt = null; } return busRt; };
+  // v1.25 YouBike 即時車輛數：和公車即時共用快取與每分鐘呼叫上限；沒有 TDX 金鑰就是 null
+  let bikeLv = null, bikeLvTried = false;
+  const bikeLive = async () => { if (bikeLvTried) return bikeLv; await busRealtime(); if (!rtCache.v && !opts.bikeFetch) { bikeLvTried = true; return null; } try {
+      const { createBikeLive } = await import('./transit/bike-live.mjs'), { createRealtimeCache } = await import('./transit/realtime-cache.mjs'), { resolveToken } = await import('../tools/_tdx.mjs');
+      const fetchJson = opts.bikeFetch || (await import('./transit/snapshot.mjs')).createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: resolveToken().getToken, retries: 0 });
+      bikeLv = createBikeLive({ fetchJson, cache: rtCache.v || createRealtimeCache({ maxCallsPerMin: cfg.realtime.maxCallsPerMin, now: opts.now }) }); } catch { bikeLv = null; } bikeLvTried = true; return bikeLv; };
+  const transitPlanLive = async q0 => {
+    const { noRent, noReturn, ...rest } = q0, isNow = q0.depart === undefined || q0.depart === '' || q0.depart === 'now', now = opts.now ? opts.now() : Date.now(), q = isNow ? { ...rest, depart: String(Math.floor(now / 60e3) * 60e3) } : rest;   // noRent／noReturn 只由伺服器填
+    const r = await osmCall('transitPlan', q, engine.osmTransitPlan); if (!isNow || !(r.data.bikeOnly || r.data.itineraries.some(it => it.bikeLegs))) return r;
+    const live = await bikeLive(); return live ? { ...r, data: await live(r.data, now, async p => (await osmCall('transitPlan', { ...q, ...p }, engine.osmTransitPlan)).data) } : r;
+  };
   const minute = () => String(Math.floor((opts.now ? opts.now() : Date.now()) / 60e3) * 60e3);
   const osmCall = async (name, q, fn) => {
     const key = 'osm:' + name + '|' + osmVer() + '|' + JSON.stringify(Object.keys(q).sort().map(k => [k, q[k]]));
@@ -60,7 +71,7 @@ export function createApp(cfg, opts = {}) {
     'GET /api/v1/osm/route': q => osmCall('route', slot(q), engine.osmRoute), 'POST /api/v1/osm/route': q => osmCall('route', slot(q), engine.osmRoute),
     'GET /api/v1/osm/nearest': q => osmCall('nearest', q, engine.osmNearest),
     // v1.11 全台多運具大眾運輸（台鐵、高鐵、捷運、輕軌、公車；RAPTOR）：出發時間沒給＝現在（換成 1 分鐘一格，快取鍵才正確）
-    'GET /api/v1/transit/plan': q => osmCall('transitPlan', q.depart === undefined || q.depart === '' || q.depart === 'now' ? { ...q, depart: String(Math.floor(Date.now() / 60e3) * 60e3) } : q, engine.osmTransitPlan),
+    'GET /api/v1/transit/plan': transitPlanLive,
     'GET /api/v1/transit/status': () => engine.osmTransitStatus().then(d => ({ data: d })),
     // v1.19 公車站牌（畫面範圍）、站牌即時到站、路線車輛位置
     'GET /api/v1/transit/stops': q => osmCall('transitStops', { bbox: q.bbox }, engine.osmTransitStops),
