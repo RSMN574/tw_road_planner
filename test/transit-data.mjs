@@ -47,7 +47,7 @@ ok('完整時刻的班次不標示 est', P('TXG10|0').trips.every(t => !t.est) &
 ok('只有班距的路線：保留班距、沒有假班次', P('TXG30|0').trips.length === 0 && P('TXG30|0').freqs.length === 2 && P('TXG30|0').freqs[0].minS === 600 && P('TXG30|0').freqs[0].maxS === 900);
 ok('完全沒有班次資料 → 標示資訊不足（不是停駛）', P('TXG70|0').trips.length === 0 && bus.stats.noService === 1 && bus.warnings.some(w => w.includes('不代表停駛')));
 const bus2 = buildBus({ stopOfRoute: raw.stopOfRoute, dailyStop: dailyStopFixture() });
-ok('DailyStopTimeTable（沒有 Direction）依站序掛到正確方向', bus2.patterns.find(p => p.id === 'TXG10|1').trips.length === 2 && bus2.patterns.find(p => p.id === 'TXG10|0').trips.length === 0 && bus2.patterns.find(p => p.id === 'TXG10|1').trips[0].date === D2);
+ok('DailyStopTimeTable（沒有 Direction）依站序掛到正確方向', bus2.patterns.find(p => p.id === 'TXG10|1').trips.length === 2 && bus2.patterns.find(p => p.id === 'TXG10|0').trips.every(t => t.derived === 'return' && t.est) && bus2.patterns.find(p => p.id === 'TXG10|1').trips[0].date === D2);
 
 console.log('— 捷運');
 const mraw = metroFixture(), metro = buildMetro(mraw, { operator: 'TMRT' }), M = id => metro.patterns.find(p => p.id === id);

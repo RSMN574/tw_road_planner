@@ -7,10 +7,10 @@ import { esc, fmtDist } from './util.js';
 import { lonLatToWorld } from './geo.js';
 import { fitBase, resetView, scheduleRender, worldToScreen } from './render-core.js';
 
-const TP_COLOR = { WALK: '#64748b', TRANSFER: '#94a3b8', BUS_RIDE: '#16a34a', METRO_RIDE: '#dc2626', LIGHT_RAIL_RIDE: '#0d9488', TRAIN_RIDE: '#1d4ed8', THSR_RIDE: '#ea580c' };
-const TP_ICON = { WALK: '🚶', TRANSFER: '🔁', WAIT: '⏳', BUS_RIDE: '🚌', METRO_RIDE: '🚇', LIGHT_RAIL_RIDE: '🚊', TRAIN_RIDE: '🚆', THSR_RIDE: '🚄' };
-const TP_TAG = { fastest: '最快', fewestTransfers: '最少轉乘', leastWalking: '最少步行', cheapest: '最便宜', recommended: '建議' };
-const TP_MODES = [['bus', '公車'], ['metro', '捷運'], ['lrt', '輕軌'], ['tra', '台鐵'], ['thsr', '高鐵']];
+const TP_COLOR = { WALK: '#64748b', TRANSFER: '#94a3b8', BIKE_RIDE: '#a16207', BUS_RIDE: '#16a34a', METRO_RIDE: '#dc2626', LIGHT_RAIL_RIDE: '#0d9488', TRAIN_RIDE: '#1d4ed8', THSR_RIDE: '#ea580c' };
+const TP_ICON = { WALK: '🚶', TRANSFER: '🔁', WAIT: '⏳', BIKE_RIDE: '🚲', BUS_RIDE: '🚌', METRO_RIDE: '🚇', LIGHT_RAIL_RIDE: '🚊', TRAIN_RIDE: '🚆', THSR_RIDE: '🚄' };
+const TP_TAG = { fastest: '最快', fewestTransfers: '最少轉乘', leastWalking: '最少步行', cheapest: '最便宜', recommended: '建議', bike: '含 YouBike', later: '下一班' };
+const TP_MODES = [['bus', '公車'], ['metro', '捷運'], ['lrt', '輕軌'], ['tra', '台鐵'], ['thsr', '高鐵'], ['bike', 'YouBike']];
 const tpS = { res: null, sel: 0, err: null };
 const tpClock = iso => { const d = new Date(Date.parse(iso) + 8 * 3600e3); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 const tpMin = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分` : `${m} 分`; };
@@ -19,11 +19,11 @@ export function tpClear() { tpS.res = null; tpS.err = null; tpRender(); schedule
 
 // 「出發時間」欄位（HH:MM）→ 今天該時刻；留空＝現在
 function tpDepart() { const v = (document.getElementById('depTime') || {}).value; if (!v) return 'now'; const now = new Date(Date.now() + 8 * 3600e3); return `${now.toISOString().slice(0, 10)}T${v}`; }
-function tpModes() { return TP_MODES.map(([k]) => k).filter(k => { const c = document.getElementById('tpm_' + k); return !c || c.checked; }); }
+function tpModes() { return TP_MODES.map(([k]) => k).filter(k => { const c = document.getElementById('tpm_' + k); return !c || c.checked; }); }   // 含 bike（YouBike）；全部不勾時伺服器當成全部運具
 // 規劃（ui-events 的「規劃路線」在大眾運輸＋OSM 模式時呼叫）；ll(p) → [lon, lat]
 export async function tpPlan(from, to, ll) {
-  const [lo1, la1] = ll(from), [lo2, la2] = ll(to), modes = tpModes();
-  const qs = `from=${la1.toFixed(6)},${lo1.toFixed(6)}&to=${la2.toFixed(6)},${lo2.toFixed(6)}&depart=${encodeURIComponent(tpDepart())}&modes=${modes.join(',')}`;
+  const [lo1, la1] = ll(from), [lo2, la2] = ll(to), picked = tpModes(), bike = picked.includes('bike'), modes = picked.filter(k => k !== 'bike');
+  const qs = `from=${la1.toFixed(6)},${lo1.toFixed(6)}&to=${la2.toFixed(6)},${lo2.toFixed(6)}&depart=${encodeURIComponent(tpDepart())}&modes=${modes.join(',')}&bike=${bike ? 1 : 0}`;
   const r = await fetch('api/v1/transit/plan?' + qs, { headers: { Accept: 'application/json' } }); let j = null; try { j = await r.json(); } catch { /* 非 JSON */ }
   if (!r.ok || !j || !j.ok) { const e = new Error((j && j.error && j.error.message) || `HTTP ${r.status}`); e.code = j && j.error ? j.error.code : 'HTTP_' + r.status; tpS.res = null; tpS.err = e; tpRender(); throw e; }
   tpS.res = j.data; tpS.sel = 0; tpS.err = null; tpRender(); tpFit(); scheduleRender();
@@ -34,17 +34,23 @@ function tpFit() {
   for (const l of it.legs) for (const [lo, la] of (l.geometry && l.geometry.coords) || []) { const [x, y] = lonLatToWorld(lo, la); if (x < a) a = x; if (x > b) b = x; if (y < c) c = y; if (y > d) d = y; }
   if (a < b) { fitBase(a, b, c, d, 50); resetView(); }
 }
+// 不搭車：全程步行、全程 YouBike（起終點很近時）
+const tpLive = v => (!v || v.bikes == null ? '' : `・現在可借 ${v.bikes} 輛、可還 ${v.docks ?? '—'} 位`);
+function tpDirect(R) {
+  const w = R.walkOnly, b = R.bikeOnly;
+  return (w ? `<div class="hint">🚶 全程步行約 ${tpMin(w.durationS)}、${fmtDist(w.distanceM)}</div>` : '') + (b ? `<div class="hint">🚲 全程 YouBike 約 ${tpMin(b.durationS)}（騎 ${fmtDist(b.distanceM)}、走 ${fmtDist(b.walkM)}）：${esc(b.from.name)} → ${esc(b.to.name)}${tpLive(b.live)}</div>` : '');
+}
 // 方案清單（#tpBox）
 export function tpRender() {
   const box = document.getElementById('tpBox'); if (!box) return;
   if (tpS.err) { box.innerHTML = `<div class="rt na">❌ ${esc(tpS.err.code === 'TRANSIT_NOT_LOADED' ? tpS.err.message : '大眾運輸規劃失敗：' + tpS.err.message)}</div>`; return; }
   const R = tpS.res; if (!R) { box.innerHTML = ''; return; }
-  if (!R.itineraries.length) { box.innerHTML = `<div class="rt na">找不到大眾運輸方案${R.notes && R.notes.length ? '：' + esc(R.notes.join('；')) : '（這個時間之後沒有可用的班次，或起終點附近沒有車站）'}</div>${R.walkOnly ? `<div class="hint">步行約 ${tpMin(R.walkOnly.durationS)}、${fmtDist(R.walkOnly.distanceM)}</div>` : ''}`; return; }
-  let h = '<div class="tp-list">';
+  if (!R.itineraries.length) { box.innerHTML = `<div class="rt na">找不到大眾運輸方案${R.notes && R.notes.length ? '：' + esc(R.notes.join('；')) : '（這個時間之後沒有可用的班次，或起終點附近沒有車站）'}</div>${tpDirect(R)}`; return; }
+  let h = (R.notes || []).map(n => `<div class="hint">${esc(n)}</div>`).join('') + tpDirect(R) + '<div class="tp-list">';
   R.itineraries.forEach((it, i) => {
     const icons = it.legs.filter(l => l.type !== 'WAIT' && !(l.type === 'WALK' && (l.durationS || 0) < 60)).map(l => `<span title="${esc(l.routeName || l.type)}">${TP_ICON[l.type] || '•'}${l.type.endsWith('_RIDE') ? `<small>${esc(l.trainNo || l.routeName || '')}</small>` : ''}</span>`).join('›');
     h += `<div class="tp-opt${i === tpS.sel ? ' sel' : ''}" data-i="${i}"><div class="tp-h"><b>${tpClock(it.departAt)} → ${tpClock(it.arriveAt)}</b> <span>${tpMin(it.durationS)}</span>${(it.tags || []).map(t => `<em class="tp-tag">${TP_TAG[t] || t}</em>`).join('')}</div>
-      <div class="tp-i">${icons}</div><div class="tp-m">轉乘 ${it.transfers} 次・步行 ${fmtDist(it.walkM)}・候車 ${tpMin(it.waitS)}${it.fare ? `・${it.fare.complete ? `票價 ${it.fare.total} 元` : '票價不完整'}` : ''}${it.estimated ? '・<span style="color:#b45309">含推估</span>' : ''}</div></div>`;
+      <div class="tp-i">${icons}</div><div class="tp-m">轉乘 ${it.transfers} 次・步行 ${fmtDist(it.walkM)}${it.bikeLegs ? `・騎車 ${fmtDist(it.bikeM)}` : ''}・候車 ${tpMin(it.waitS)}${it.fare ? `・${it.fare.complete ? `票價 ${it.fare.total} 元` : '票價不完整'}` : ''}${it.estimated ? '・<span style="color:#b45309">含推估</span>' : ''}</div></div>`;
   });
   h += '</div>';
   const it = R.itineraries[tpS.sel];
@@ -54,6 +60,7 @@ export function tpRender() {
       const t = `${tpClock(l.departAt)}${l.arriveAt ? '–' + tpClock(l.arriveAt) : ''}`;
       if (l.type === 'WAIT') { h += `<div class="tp-leg"><span>${TP_ICON.WAIT}</span><div>在 ${esc(l.at.name)} 候車 ${tpMin(l.durationS)}</div></div>`; continue; }
       if (l.type === 'WALK' || l.type === 'TRANSFER') { h += `<div class="tp-leg"><span>${TP_ICON[l.type]}</span><div><b>${t}</b> ${l.type === 'TRANSFER' ? '轉乘' : '步行'} ${l.distanceM ? fmtDist(l.distanceM) + '・' : ''}${tpMin(l.durationS)}：${esc(l.from.name || '')} → ${esc(l.to.name || '')}<div class="hint">${esc(l.source || '')}${l.onSite === true ? '・站內' : l.onSite === false ? '・站外' : ''}</div></div></div>`; continue; }
+      if (l.type === 'BIKE_RIDE') { h += `<div class="tp-leg" style="border-left:4px solid ${TP_COLOR.BIKE_RIDE}"><span>${TP_ICON.BIKE_RIDE}</span><div><b>${t}</b> 騎 YouBike ${l.distanceM ? fmtDist(l.distanceM) + '・' : ''}${tpMin(l.durationS)}（含借還車）<br>${esc(l.from.name)} 借車 → ${esc(l.to.name)} 還車<div class="hint">${esc(l.source || '')}${tpLive(l.live)}</div></div></div>`; continue; }
       const tm = l.timing || {}, note = [tm.kind === 'frequency' ? `依班距推估候車（${Math.round(tm.headwayS[0] / 60)}～${Math.round(tm.headwayS[1] / 60)} 分一班）` : tm.kind === 'stationTimetable' ? '站別時刻表' : tm.kind === 'daily' ? '當日時刻表' : '定期時刻表', tm.delayMin ? `即時誤點 ${tm.delayMin} 分` : '', tm.dayUncertain ? '未註明適用星期' : '', l.fare ? (l.fare.price != null ? `票價 ${l.fare.price} 元（${l.fare.label}）` : `票價 ${l.fare.range ? l.fare.range.join('～') + ' 元，' : ''}${l.fare.label || ''}`) : '無票價資料', l.geometry ? l.geometry.source : ''].filter(Boolean).join('・');
       h += `<div class="tp-leg" style="border-left:4px solid ${TP_COLOR[l.type] || '#334155'}"><span>${TP_ICON[l.type] || '•'}</span><div><b>${t}</b> ${esc(l.routeName || '')}${l.trainNo ? ` ${esc(l.trainNo)} 次` : ''}${l.trainType ? `（${esc(l.trainType)}）` : ''}${l.headsign ? ` 往 ${esc(l.headsign)}` : ''}<br>${esc(l.from.name)} 上車 → ${esc(l.to.name)} 下車（${l.stops} 站、${tpMin(l.durationS)}）<div class="hint">${esc(note)}</div></div></div>`;
     }

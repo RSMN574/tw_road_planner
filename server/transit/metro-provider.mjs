@@ -16,6 +16,7 @@ const zh = o => (o && typeof o === 'object' ? (o.Zh_tw ?? o.En ?? null) : (typeo
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(+v) ? +v : NaN));
 const hav = (a, b) => { const R = 6371000, r = d => d * Math.PI / 180, x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lon - a.lon) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 // 沒有 S2STravelTime 時的推估參數（結果一律標示「推估」）
+export const ASSUMED_LRT_MIN = [10, 20];   // 高雄輕軌：TDX 沒有班距，假設 10～20 分一班（保守值，不是官方資料）
 export const METRO_EST = { mps: 9.7, curve: 1.15, dwellS: 30 };
 // TDX Metro/LineTransfer 只接受這些業者（TDX 自己的錯誤訊息：「RailSystem: 'TMRT' is not accepted but TRTC, KRTC, TYMC, NTMC」）；其他業者不算「缺資料」
 export const LINE_TRANSFER_OPS = ['TRTC', 'KRTC', 'TYMC', 'NTMC'];
@@ -94,11 +95,13 @@ export function buildMetro(raw, { operator = null, fetchedAt = null } = {}) {
     let hit = false;
     for (const p of byLine.get(String(f.LineID ?? f.LineNo ?? '')) || []) {
       const i = p.stops.indexOf(u); if (i < 0 || i === p.stops.length - 1) continue;
-      if (dest) { const j = p.stops.indexOf(dest); if (j <= i) continue; } else if (f.Direction != null && f.Direction !== p.direction) continue;
+      if (dest) { const j = p.stops.lastIndexOf(dest); if (j <= i) continue; } else if (f.Direction != null && f.Direction !== p.direction) continue;
       p.firstLast[i].push({ first: Number.isFinite(first) ? first : null, last: Number.isFinite(last) ? (Number.isFinite(first) && last < first ? last + DAY_S : last) : null, days: dayMask(f.ServiceDay), dest: dest ?? null, source: 'TDX Metro/FirstLastTimetable' }); hit = true;
     }
     if (!hit) add('首末班車資料對不上任何方向');
   }
+  // ---- 輕軌沒有班距（高雄輕軌：TDX 只有首末班車與站間時間）：假設 ASSUMED_LRT_MIN 分一班，明確標示是假設（assumed），不當成營運資料 ----
+  if (operator === 'KLRT') for (const p of patterns) if (!p.freqs.length) { p.headwayAssumed = true; p.freqs.push({ start: 6 * 3600, end: 23 * 3600, minS: ASSUMED_LRT_MIN[0] * 60, maxS: ASSUMED_LRT_MIN[1] * 60, days: 127, date: null, peak: null, kind: 'frequency', assumed: true, source: '假設班距（TDX 沒有高雄輕軌的班距資料）', updatedAt: null }); }
   // ---- 站內轉乘、出入口（交給 Transfer Engine 使用）----
   const transfers = [];
   for (const t of raw.lineTransfer || []) {

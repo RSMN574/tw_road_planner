@@ -207,6 +207,7 @@ html[data-theme="dark"] #mapZoom, html[data-theme="dark"] #mapScale { background
 .tp-legs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .tp-leg { display: flex; gap: 6px; padding: 4px 6px; border-left: 4px solid #cbd5e1; background: rgba(148,163,184,.08); border-radius: 4px; }
 html[data-theme="dark"] .tp-opt.sel { background: #1e3a8a; }
+html[data-theme="dark"] .tp-m, html[data-theme="dark"] .tp-i small { color: #cbd5e1; }
 
 /* ============================================================
    v1.12 UI v2（docs/design/UI_V2_DESIGN.md）：設計 token、全螢幕地圖、搜尋列、浮動按鈕、底部可拖拽面板、路線卡、導航卡

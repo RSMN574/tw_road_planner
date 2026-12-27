@@ -43,13 +43,32 @@ class TransitPoint {
   }
 }
 
+/// YouBike 站現在的車輛數；沒有即時資料時是 null（不顯示，不假裝有車）。
+typedef BikeLive = ({int bikes, int? docks});
+BikeLive? _bikeLive(Object? v) {
+  final j = _m(v), n = j['bikes'] as num?;
+  return n == null ? null : (bikes: n.toInt(), docks: (j['docks'] as num?)?.toInt());
+}
+
+/// 起終點很近時，全程騎 YouBike。
+class BikeOnly {
+  const BikeOnly({required this.from, required this.to, required this.durationS, required this.distanceM, required this.walkM, this.live});
+  final TransitPoint from, to;
+  final double durationS, distanceM, walkM;
+  final BikeLive? live;
+  factory BikeOnly.fromJson(Map<String, dynamic> j) => BikeOnly(
+        from: TransitPoint.fromJson(j['from']), to: TransitPoint.fromJson(j['to']), durationS: _d(j['durationS']) ?? 0, distanceM: _d(j['distanceM']) ?? 0, walkM: _d(j['walkM']) ?? 0, live: _bikeLive(j['live']),
+      );
+}
+
 class Leg {
   const Leg({
     required this.type, required this.from, required this.to, required this.departAt, required this.arriveAt, required this.durationS, this.distanceM = 0, this.routeName, this.trainNo,
-    this.trainType, this.headsign, this.stops = 0, this.stopList = const [], this.timingKind, this.headwayS, this.estimated = false, this.delayMin = 0, this.fare, this.coords = const [], this.straightLine = false,
+    this.trainType, this.headsign, this.stops = 0, this.stopList = const [], this.timingKind, this.headwayS, this.estimated = false, this.delayMin = 0, this.fare, this.coords = const [], this.straightLine = false, this.bikeLive,
   });
+  final BikeLive? bikeLive;
 
-  /// WALK、TRANSFER、WAIT、BUS_RIDE、METRO_RIDE、LIGHT_RAIL_RIDE、TRAIN_RIDE、THSR_RIDE。
+  /// WALK、TRANSFER、WAIT、BUS_RIDE、METRO_RIDE、LIGHT_RAIL_RIDE、TRAIN_RIDE、THSR_RIDE、BIKE_RIDE（YouBike）。
   final String type;
   final TransitPoint from, to;
   final DateTime departAt, arriveAt;
@@ -66,6 +85,7 @@ class Leg {
   final bool straightLine;
 
   bool get isRide => type.endsWith('_RIDE');
+  bool get isBike => type == 'BIKE_RIDE';
   bool get isBus => type == 'BUS_RIDE';
 
   factory Leg.fromJson(Map<String, dynamic> j) {
@@ -76,12 +96,16 @@ class Leg {
       stops: (j['stops'] as num? ?? 0).toInt(), stopList: [for (final s in j['stopList'] as List? ?? const []) TransitPoint.fromJson(s)],
       timingKind: _s(t['kind']), headwayS: hw != null && hw.length > 1 ? (_d(hw[0])!, _d(hw[1])!) : null, estimated: t['estimated'] == true || j['estimated'] == true, delayMin: (t['delayMin'] as num? ?? 0).toInt(),
       fare: (_m(j['fare'])['price'] as num?)?.toInt(), coords: _coords(geo['coords']), straightLine: '${geo['source'] ?? ''}'.contains('直線'),
+      bikeLive: _bikeLive(j['live']),
     );
   }
 }
 
 class Itinerary {
-  const Itinerary({required this.departAt, required this.arriveAt, required this.durationS, required this.waitS, required this.walkM, required this.transfers, required this.fareTotal, required this.fareComplete, required this.tags, required this.estimated, required this.notes, required this.legs});
+  const Itinerary({required this.departAt, required this.arriveAt, required this.durationS, required this.waitS, required this.walkM, required this.transfers, required this.fareTotal, required this.fareComplete, required this.tags, required this.estimated, required this.notes, required this.legs, this.bikeM = 0});
+
+  /// 騎 YouBike 的公尺數；沒有騎車是 0。
+  final double bikeM;
   final DateTime departAt, arriveAt;
   final double durationS, waitS, walkM;
   final int transfers;
@@ -93,7 +117,7 @@ class Itinerary {
   factory Itinerary.fromJson(Map<String, dynamic> j) {
     final f = _m(j['fare']);
     return Itinerary(
-      departAt: _time(j['departAt']), arriveAt: _time(j['arriveAt']), durationS: _d(j['durationS']) ?? 0, waitS: _d(j['waitS']) ?? 0, walkM: _d(j['walkM']) ?? 0, transfers: (j['transfers'] as num? ?? 0).toInt(),
+      departAt: _time(j['departAt']), arriveAt: _time(j['arriveAt']), durationS: _d(j['durationS']) ?? 0, waitS: _d(j['waitS']) ?? 0, walkM: _d(j['walkM']) ?? 0, transfers: (j['transfers'] as num? ?? 0).toInt(), bikeM: _d(j['bikeM']) ?? 0,
       fareTotal: (f['total'] as num?)?.toInt(), fareComplete: f['complete'] == true, estimated: j['estimated'] == true,
       tags: [for (final t in j['tags'] as List? ?? const []) '$t'], notes: [for (final n in j['notes'] as List? ?? const []) '$n'],
       legs: [for (final l in j['legs'] as List? ?? const []) Leg.fromJson((l as Map).cast<String, dynamic>())],

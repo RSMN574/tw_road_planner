@@ -238,6 +238,25 @@ void main() {
     expect(find.textContaining('候車 1 分'), findsOneWidget);
   });
 
+  testWidgets('YouBike：方案標籤、全程騎車、借還車站與即時車輛數', (t) async {
+    phone(t);
+    final app = await model((_) => file('transit_plan_bike'), {'mode': 'transit'});
+    final plan = PlanPanel(app, from: here, to: there);
+    app.push(plan);
+    await t.pumpWidget(host(app, plan, () => PlanView(plan)));
+    await t.pumpAndSettle();
+    expect(find.textContaining('全程 YouBike'), findsOneWidget);
+    await t.drag(find.byType(CustomScrollView), const Offset(0, -400));
+    await t.pumpAndSettle();
+    expect(find.text('含 YouBike'), findsOneWidget);
+    final p = ItineraryPanel(app, itinerary: plan.transit!.value!.itineraries.first, fromName: '目前位置', to: there);
+    app.push(p);
+    await t.pumpWidget(host(app, p, () => ItineraryView(p)));
+    await t.pumpAndSettle();
+    expect(find.textContaining('借車'), findsOneWidget);
+    expect(find.text('現在可借 7 輛、可還 18 位'), findsOneWidget);
+  });
+
   testWidgets('站牌：載入失敗可重試；更新失敗時保留上一次的資料', (t) async {
     phone(t);
     var n = 0;

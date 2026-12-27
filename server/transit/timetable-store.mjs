@@ -10,6 +10,12 @@ import { createHash } from 'node:crypto';
 import { DAY_S, runsOn } from './time.mjs';
 
 const UNKNOWN = -1;
+// 借用哪一天的當日班表：週六日對週六日、平日對平日優先，其次日期最近
+function borrowDate(trips, dateStr) {
+  const wk = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; }, T = Date.parse(dateStr + 'T00:00:00Z'); let best = null, bs = Infinity;
+  for (const d of new Set(trips.map(t => t.date).filter(Boolean))) { const s = Math.abs(Date.parse(d + 'T00:00:00Z') - T) / 864e5 + (wk(d) === wk(dateStr) ? 0 : 1e6); if (s < bs) { bs = s; best = d; } }
+  return best;
+}
 
 // v1.11：rails（台鐵、高鐵：rail-provider.buildRail 的結果）與 metros 同格式，一起進同一個資料庫
 export function createStore({ bus = null, metros = [], rails = [], builtAt = Date.now(), datasetHashes = {} } = {}) {
@@ -32,35 +38,38 @@ export function createStore({ bus = null, metros = [], rails = [], builtAt = Dat
   if (dropped) warnings.push(`有 ${dropped} 個路線型態含有不存在的站點，已排除`);
   const version = createHash('sha1').update(JSON.stringify([datasetHashes, stops.length, patterns.map(p => [p.id, p.stops.length, p.trips.length, p.freqs.length])])).digest('hex').slice(0, 12);
 
+  const hasSchedule = new Set(); for (const p of patterns) if (p.trips.some(t => t.kind === 'schedule') || p.freqs.some(f => f.kind === 'schedule')) hasSchedule.add(p.busSource || p.city);
   // ---- 某個營運日的班次表 ----
   const dayCache = new Map();
   function day(dateStr) {
     let v = dayCache.get(dateStr); if (v) { dayCache.delete(dateStr); dayCache.set(dateStr, v); return v; }
-    const groups = [], groupsOf = patterns.map(() => []), info = patterns.map(() => 'none'); let nTrips = 0, uncertain = 0;
+    const groups = [], groupsOf = patterns.map(() => []), info = patterns.map(() => 'none'), borrowed = new Map(); let nTrips = 0, uncertain = 0;
     patterns.forEach((p, pi) => {
       if (!p.trips.length) { info[pi] = p.freqs.length ? 'frequency' : 'none'; return; }
       // 當日班表（daily）有今天的資料就只用它；沒有才用固定班表（schedule）依星期幾判斷。兩者都沒有 → 'none'（資訊不足，不是停駛）
       const daily = p.trips.filter(t => t.kind === 'daily' && t.date === dateStr);
       let use = daily, src = 'daily';
       if (!use.length) { src = 'schedule'; use = p.trips.filter(t => t.kind === 'schedule' && runsOn(t.days, dateStr) !== false && (!t.effective || ((!t.effective.from || dateStr >= t.effective.from) && (!t.effective.to || dateStr <= t.effective.to)))); }
+      // 整個縣市都沒有固定班表、只有別天的當日班表（高雄：TDX 的當日班表日期還可能停在幾個月前）：借用最接近的一天（同為平日或同為假日優先），標示借用的日期（flags 4）
+      if (!use.length && !p.freqs.length && !hasSchedule.has(p.busSource || p.city) && p.trips.every(t => t.kind === 'daily')) { const d = borrowDate(p.trips, dateStr); if (d) { use = p.trips.filter(t => t.date === d); src = 'daily'; borrowed.set(pi, d); } }
       if (!use.length) { info[pi] = p.trips.some(t => t.kind === 'schedule' && t.days != null) ? 'not-today' : (p.freqs.length ? 'frequency' : 'none'); return; }
       info[pi] = src;
       const S = p.stops.length, first = t => { for (let i = 0; i < S; i++) if (Number.isFinite(t.dep[i])) return t.dep[i]; return Infinity; };
       const sorted = [...use].sort((a, b) => first(a) - first(b)), open = [];                                // open：尚可接續的群組
       for (const t of sorted) {
-        const mask = t.dep.map(x => (Number.isFinite(x) ? '1' : '0')).join('');
+        const mask = Array.from(t.dep, x => (Number.isFinite(x) ? '1' : '0')).join('');
         let g = open.find(o => o.mask === mask && o.last.every((x, i) => !Number.isFinite(t.dep[i]) || (t.dep[i] >= x.dep && t.arr[i] >= x.arr)));   // 同一群組內不可超車（RAPTOR 的前提）
         if (!g) { g = { mask, trips: [], last: [] }; open.push(g); }
-        g.trips.push(t); g.last = t.dep.map((d, i) => ({ dep: Number.isFinite(d) ? d : -Infinity, arr: Number.isFinite(t.arr[i]) ? t.arr[i] : -Infinity }));
+        g.trips.push(t); g.last = Array.from(t.dep, (d, i) => ({ dep: Number.isFinite(d) ? d : -Infinity, arr: Number.isFinite(t.arr[i]) ? t.arr[i] : -Infinity }));
       }
       for (const g of open) {
         const n = g.trips.length, dep = new Int32Array(n * S), arr = new Int32Array(n * S), flags = new Uint8Array(n);
         g.trips.forEach((t, k) => { for (let i = 0; i < S; i++) { dep[k * S + i] = Number.isFinite(t.dep[i]) ? Math.round(t.dep[i]) : UNKNOWN; arr[k * S + i] = Number.isFinite(t.arr[i]) ? Math.round(t.arr[i]) : UNKNOWN; }
-          flags[k] = (t.est ? 1 : 0) | (t.days == null && t.kind === 'schedule' ? 2 : 0); if (flags[k] & 2) uncertain++; });
+          flags[k] = (t.est ? 1 : 0) | (t.days == null && t.kind === 'schedule' ? 2 : 0) | (borrowed.has(pi) ? 4 : 0); if (flags[k] & 2) uncertain++; });
         groupsOf[pi].push(groups.length); groups.push({ p: pi, S, n, dep, arr, flags, ids: g.trips.map(t => t.id), src }); nTrips += n;
       }
     });
-    v = { date: dateStr, groups, groupsOf, info, trips: nTrips, uncertainDayTrips: uncertain };
+    v = { date: dateStr, groups, groupsOf, info, borrowed, trips: nTrips, uncertainDayTrips: uncertain };
     dayCache.set(dateStr, v); if (dayCache.size > 4) dayCache.delete(dayCache.keys().next().value);
     return v;
   }
@@ -78,12 +87,13 @@ export function createStore({ bus = null, metros = [], rails = [], builtAt = Dat
     while (lo < hi) { const m = (lo + hi) >> 1; if (g.arr[m * g.S + pos] <= tSec) lo = m + 1; else hi = m; }
     return lo - 1;
   }
+  let fqDate = '', fqBy = new Map();
   // 班距型路線在 tSec 的班距；回傳 null＝這個時段沒有班距資料（資訊不足）。dayUncertain＝資料沒說適用星期幾。
   function freqAt(pi, dateStr, tSec) {
-    let best = null;
-    for (const f of patterns[pi].freqs) {
-      if (f.date && f.date !== dateStr) continue;
-      const on = runsOn(f.days, dateStr); if (on === false) continue;
+    let best = null; if (dateStr !== fqDate) { fqDate = dateStr; fqBy = new Map(); }
+    let L = fqBy.get(pi); if (!L) fqBy.set(pi, L = patterns[pi].freqs.filter(f => (!f.date || f.date === dateStr) && runsOn(f.days, dateStr) !== false));   // 這一天適用的班距（同一次搜尋會問很多次）
+    for (const f of L) {
+      const on = runsOn(f.days, dateStr);
       for (const t of [tSec, tSec + DAY_S]) if (t >= f.start && t < f.end && (!best || (best.dayUncertain && on === true))) best = { minS: f.minS, maxS: f.maxS, start: f.start, end: f.end, source: f.source, dayUncertain: on === null, updatedAt: f.updatedAt };
     }
     return best;

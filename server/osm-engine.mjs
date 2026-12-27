@@ -293,10 +293,13 @@ export const buildingSources = () => BLD_SRC;
 
 // ---------- 全台大眾運輸（v1.11；transit-engine.mjs）----------
 // q：from、to（緯度,經度）、depart（ISO／毫秒／now）、modes（bus,metro,lrt,tra,thsr）、maxWalk（公尺）、maxTransfers
+// bike＝0 不用 YouBike；noRent／noReturn：現在沒車／沒空位的 YouBike 站（伺服器依即時資料填，見 transit/bike-live.mjs）
+const uids = v => String(v || '').split(',').filter(Boolean);
 export function osmTransitPlan(q) {
-  need(); const from = latLon(q.from, 'from'), to = latLon(q.to, 'to'), modes = String(q.modes || '').split(',').map(x => x.trim()).filter(Boolean);
+  need(); const from = latLon(q.from, 'from'), to = latLon(q.to, 'to'), asked = String(q.modes || '').split(',').map(x => x.trim()).filter(Boolean), modes = asked.filter(m => m !== 'bike');   // modes 裡的 bike 等於 bike=1
   const bad = modes.filter(m => !['bus', 'metro', 'lrt', 'tra', 'thsr'].includes(m)); if (bad.length) throw new ApiError(400, 'BAD_MODE', 'modes 只能是 bus、metro、lrt、tra、thsr', { got: bad });
-  return transitPlan({ from, to, departMs: departMs(q.depart), modes, maxWalkM: q.maxWalk != null && q.maxWalk !== '' ? num(q.maxWalk, 'maxWalk', 100, 3000) : undefined, maxTransfers: q.maxTransfers != null && q.maxTransfers !== '' ? num(q.maxTransfers, 'maxTransfers', 0, 5) : undefined, walkGeometry: bool(q.walkGeometry, true) }, R);
+  return transitPlan({ from, to, departMs: departMs(q.depart), modes, maxWalkM: q.maxWalk != null && q.maxWalk !== '' ? num(q.maxWalk, 'maxWalk', 100, 3000) : undefined, maxTransfers: q.maxTransfers != null && q.maxTransfers !== '' ? num(q.maxTransfers, 'maxTransfers', 0, 5) : undefined, walkGeometry: bool(q.walkGeometry, true),
+    bike: asked.includes('bike') || bool(q.bike, true), noRent: uids(q.noRent), noReturn: uids(q.noReturn) }, R);
 }
 export const osmTransitStatus = () => transitStatus();
 export const osmTransitRefresh = () => (R ? transitRefresh(R) : { ok: false, error: info.reason || 'OSM 道路圖尚未載入' });

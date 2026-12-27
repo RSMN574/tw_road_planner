@@ -21,7 +21,7 @@ class ApiException implements Exception {
 }
 
 typedef RouteResult = ({List<NavRoute> routes, List<String> notes});
-typedef TransitResult = ({List<Itinerary> itineraries, List<String> notes, double? walkOnlyM, double? walkOnlyS});
+typedef TransitResult = ({List<Itinerary> itineraries, List<String> notes, double? walkOnlyM, double? walkOnlyS, BikeOnly? bikeOnly});
 
 class Api {
   Api(this.base, {http.Client? client}) : _client = client ?? http.Client();
@@ -104,14 +104,15 @@ class Api {
     final t = departTaipei;
     String two(int v) => v.toString().padLeft(2, '0');
     final d = await get('transit/plan', {
-      'from': from.query, 'to': to.query, 'modes': modes.join(','),
+      'from': from.query, 'to': to.query, 'modes': modes.difference({'bike'}).join(','), 'bike': modes.contains('bike') ? '1' : '0',
       'depart': t == null ? 'now' : '${t.year}-${two(t.month)}-${two(t.day)}T${two(t.hour)}:${two(t.minute)}',
     }, const Duration(seconds: 65));
-    final w = d['walkOnly'] as Map?;
+    final w = d['walkOnly'] as Map?, b = d['bikeOnly'] as Map?;
     return (
       itineraries: [for (final i in d['itineraries'] as List? ?? const []) Itinerary.fromJson((i as Map).cast<String, dynamic>())],
       notes: [for (final n in d['notes'] as List? ?? const []) '$n'],
       walkOnlyM: (w?['distanceM'] as num?)?.toDouble(), walkOnlyS: (w?['durationS'] as num?)?.toDouble(),
+      bikeOnly: b == null ? null : BikeOnly.fromJson(b.cast<String, dynamic>()),
     );
   }
 

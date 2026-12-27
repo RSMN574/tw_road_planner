@@ -191,8 +191,8 @@ class BusRoutePanel extends PanelModel with _Polling {
 }
 
 // ---------- 路線規劃 ----------
-const legColors = {'WALK': '#64748b', 'TRANSFER': '#64748b', 'BUS_RIDE': '#16803c', 'METRO_RIDE': '#dc2626', 'LIGHT_RAIL_RIDE': '#0d9488', 'TRAIN_RIDE': '#1d4ed8', 'THSR_RIDE': '#ea580c'};
-const transitModes = {'bus': '公車', 'metro': '捷運', 'lrt': '輕軌', 'tra': '台鐵', 'thsr': '高鐵'};
+const legColors = {'WALK': '#64748b', 'TRANSFER': '#64748b', 'BUS_RIDE': '#16803c', 'METRO_RIDE': '#dc2626', 'LIGHT_RAIL_RIDE': '#0d9488', 'TRAIN_RIDE': '#1d4ed8', 'THSR_RIDE': '#ea580c', 'BIKE_RIDE': '#a16207'};
+const transitModes = {'bus': '公車', 'metro': '捷運', 'lrt': '輕軌', 'tra': '台鐵', 'thsr': '高鐵', 'bike': 'YouBike'};
 
 List<LatLon> drawItinerary(MapHandle map, Itinerary it) {
   final legs = [for (final l in it.legs) if (l.coords.length > 1) l];
@@ -304,7 +304,7 @@ class PlanPanel extends PanelModel {
 
   void toggleTransitMode(String k) {
     final n = modes.contains(k) ? modes.difference({k}) : modes.union({k});
-    if (n.isEmpty) return; // 至少留一種
+    if (n.difference({'bike'}).isEmpty) return; // 至少留一種車（YouBike 只是接駁）
     modes = n;
     unawaited(plan());
   }
