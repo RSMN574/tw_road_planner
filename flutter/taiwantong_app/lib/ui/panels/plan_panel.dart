@@ -11,7 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/maneuver.dart';
 import 'bus_panels.dart';
 
-const travelModes = [('car', '開車', Icons.directions_car), ('transit', '大眾運輸', Icons.directions_transit), ('moto', '機車', Icons.two_wheeler), ('bike', '單車', Icons.pedal_bike), ('walk', '步行', Icons.directions_walk)];
+const travelModes = [('car', '開車', Icons.directions_car), ('moto', '機車', Icons.two_wheeler), ('heavy', '重機', Icons.sports_motorsports), ('transit', '大眾運輸', Icons.directions_transit), ('bike', '單車', Icons.pedal_bike), ('walk', '步行', Icons.directions_walk)];
 
 IconData legIcon(String type) => switch (type) {
       'BUS_RIDE' => Icons.directions_bus, 'METRO_RIDE' => Icons.subway, 'LIGHT_RAIL_RIDE' => Icons.tram, 'TRAIN_RIDE' => Icons.train, 'THSR_RIDE' => Icons.directions_railway, 'BIKE_RIDE' => Icons.pedal_bike, 'WAIT' => Icons.hourglass_empty, 'TRANSFER' => Icons.transfer_within_a_station, _ => Icons.directions_walk,
@@ -34,8 +34,8 @@ class PlanView extends StatelessWidget {
     final app = AppScope.of(context);
     return Stack(children: [
       PanelSheet(panel: panel, initial: 0.44, top: cardHeight, footer: _footer(context, app), children: [
-        if (panel.mode == 'moto')
-          SwitchListTile(value: panel.heavy, onChanged: panel.setHeavy, title: const Text('大型重機'), subtitle: Text(panel.heavy ? '可走快速公路，不走國道' : '不走國道與快速公路；標示兩段式左轉')),
+        if (panel.mode == 'moto' || panel.mode == 'heavy')
+          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(panel.mode == 'heavy' ? '大型重機：可走快速公路，不走國道' : '一般機車：不走國道與快速公路；標示兩段式左轉', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))),
         if (panel.isTransit) _TransitOptions(panel),
         ..._body(context, app),
       ]),
@@ -50,8 +50,8 @@ class PlanView extends StatelessWidget {
       return FilledButton.icon(onPressed: () => panel.setEnds(fromHere: true), icon: const Icon(Icons.my_location), label: const Text('改從目前位置出發，才能導航'));
     }
     return FilledButton.icon(
-      onPressed: () => startNavigation(context, app, r, panel.to!, panel.apiMode),
-      onLongPress: _debugSimulate ? () => app.push(NavPanel(app, route: r, to: panel.to!, mode: panel.apiMode, simulate: true)) : null,
+      onPressed: () => startNavigation(context, app, r, panel.to!, panel.mode),
+      onLongPress: _debugSimulate ? () => app.push(NavPanel(app, route: r, to: panel.to!, mode: panel.mode, simulate: true)) : null,
       icon: const Icon(Icons.navigation), label: const Text('開始導航'),
     );
   }
@@ -234,7 +234,7 @@ class _RouteCard extends StatelessWidget {
                 ].join('・'), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
                 const SizedBox(height: 8),
                 Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (r.flowKnownM > 0) Tag('含即時路況', color: c.live, icon: Icons.sensors) else Tag(switch (mode) { 'car' || 'moto' => '依速限推估，未含路況', 'bike' => '依騎乘速度推估', _ => '依步行速度推估' }, color: c.estimate),
+                  if (r.flowKnownM > 0) Tag('含即時路況', color: c.live, icon: Icons.sensors) else Tag(switch (mode) { 'car' || 'moto' || 'heavy' => '依速限推估，未含路況', 'bike' => '依騎乘速度推估', _ => '依步行速度推估' }, color: c.estimate),
                   if (closed > 0) Tag('封閉路段 ${fmtDist(closed)}', color: c.jam, icon: Icons.block),
                   if (jam > 100) Tag('壅塞 ${fmtDist(jam)}', color: c.jam, icon: Icons.traffic),
                   if (slow > 300) Tag('車多 ${fmtDist(slow)}', color: c.slow),

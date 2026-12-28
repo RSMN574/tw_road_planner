@@ -7,6 +7,7 @@ import '../data/api.dart';
 import '../data/settings.dart';
 import '../state/app_model.dart';
 import 'search_page.dart';
+import 'widgets/map_look.dart';
 import 'widgets/common.dart';
 
 const appVersion = '1.0.0';
@@ -40,6 +41,10 @@ class SettingsPage extends StatelessWidget {
             selected: {s.themeMode}, showSelectedIcon: false, onSelectionChanged: (v) => s.setTheme(v.first),
           ),
         ),
+        head('地圖樣式'),
+        MapStylePicker(settings: s),
+        head('標記外形'),
+        MarkerShapePicker(settings: s),
         head('導航'),
         SwitchListTile(value: s.voice, onChanged: s.setVoice, title: const Text('語音播報'), subtitle: Text(app.voice.unavailable ?? '使用手機內建的中文語音')),
         ListTile(enabled: s.voice, title: const Text('試聽'), leading: const Icon(Icons.volume_up_outlined), onTap: () => app.voice.say(const Announcement('前方200公尺，右轉，進入臺灣大道', 3, 'test'), force: true)),

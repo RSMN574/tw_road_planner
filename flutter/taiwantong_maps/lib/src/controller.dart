@@ -38,11 +38,14 @@ class TaiwantongMapController {
   Future<void> hideMarkerInfoWindow(MarkerId id) async => _bridge.invoke('hideInfoWindow', {'markerId': id.value});
   Future<bool> isMarkerInfoWindowShown(MarkerId id) async => (await _bridge.invoke('isInfoWindowShown', {'markerId': id.value})) == true;
 
-  /// 地圖配色：'light' 或 'dark'（google_maps_flutter 用 setMapStyle(JSON)；台灣通只有兩種配色）。
+  /// 介面深淺色：'light' 或 'dark'（樣式是 auto 時才有作用）。
   Future<void> setTheme(String theme) async => _bridge.invoke('setTheme', {'theme': theme});
 
-  /// 相容 google_maps_flutter：傳入 null 或 'light'／'dark'。其他 JSON 樣式不支援，會用淺色。
-  Future<void> setMapStyle(String? style) async => setTheme(style == 'dark' ? 'dark' : 'light');
+  /// 換地圖樣式。
+  Future<void> setStyle(TaiwantongMapStyle style) async => _bridge.invoke('setMapStyle', {'style': style.name});
+
+  /// 相容 google_maps_flutter：傳入樣式名稱（例如 'outdoor'）；null 或不認得的內容（含 Google 的 JSON 樣式）用 auto。
+  Future<void> setMapStyle(String? style) async => setStyle(TaiwantongMapStyle.values.asNameMap()[style] ?? TaiwantongMapStyle.auto);
 
   /// TDX 即時路況圖層。
   Future<void> setTrafficEnabled(bool enabled) async => _bridge.invoke('setTrafficEnabled', {'enabled': enabled});
@@ -51,9 +54,35 @@ class TaiwantongMapController {
   Future<void> setMyLocation(LatLng? position, {double? accuracyMeters}) async =>
       _bridge.invoke('setMyLocation', position == null ? <String, Object?>{} : {...position.toJson(), if (accuracyMeters != null) 'accuracy': accuracyMeters});
 
-  /// 路線規劃（台灣通伺服器：汽車、機車、腳踏車、步行用全台 OSM 道路圖；大眾運輸用 TDX 時刻表）。
-  Future<List<TaiwantongRoute>> route({required LatLng origin, required LatLng destination, List<LatLng> waypoints = const [], TravelMode travelMode = TravelMode.driving}) async {
-    final r = await _bridge.invoke('route', {'origin': origin.toJson(), 'destination': destination.toJson(), 'waypoints': waypoints.map((w) => w.toJson()).toList(), 'travelMode': travelMode.json});
+  static Map<String, Object?> _request(LatLng origin, LatLng destination, List<LatLng> waypoints, DateTime? departureTime, List<TransitMode> transitModes, bool bike, int? maxWalkMeters, [TravelMode? mode]) => {
+        'origin': origin.toJson(), 'destination': destination.toJson(), 'waypoints': waypoints.map((w) => w.toJson()).toList(), if (mode != null) 'travelMode': mode.json, if (departureTime != null) 'departureTime': departureTime.toUtc().toIso8601String(),
+        if (transitModes.isNotEmpty) 'transitModes': [for (final m in transitModes) m.json], if (!bike) 'bike': false, if (maxWalkMeters != null) 'maxWalkMeters': maxWalkMeters,
+      };
+
+  /// 一次比較多種交通方式；某一種失敗不影響其他種（看 [TaiwantongPlan.ok]）。
+  Future<List<TaiwantongPlan>> plan({
+    required LatLng origin, required LatLng destination, List<LatLng> waypoints = const [], DateTime? departureTime, List<TransitMode> transitModes = const [], bool bike = true, int? maxWalkMeters,
+    List<TravelMode> modes = const [TravelMode.driving, TravelMode.twoWheeler, TravelMode.transit, TravelMode.bicycling, TravelMode.walking],
+  }) async {
+    final r = await _bridge.invoke('plan', {..._request(origin, destination, waypoints, departureTime, transitModes, bike, maxWalkMeters), 'modes': [for (final m in modes) m.json]});
+    return ((r as List?) ?? const []).map(TaiwantongPlan.fromJson).whereType<TaiwantongPlan>().toList();
+  }
+
+  /// 規劃並直接畫在地圖上（起終點標記、大眾運輸分段顏色、其他方案灰線）；[index] 是要畫的方案。
+  Future<List<TaiwantongRoute>> showRoute({
+    required LatLng origin, required LatLng destination, List<LatLng> waypoints = const [], TravelMode travelMode = TravelMode.driving, DateTime? departureTime, List<TransitMode> transitModes = const [], bool bike = true, int? maxWalkMeters, int index = 0,
+  }) async {
+    final r = await _bridge.invoke('showRoute', {..._request(origin, destination, waypoints, departureTime, transitModes, bike, maxWalkMeters, travelMode), 'index': index});
+    return ((r as List?) ?? const []).whereType<Map>().map(TaiwantongRoute.fromJson).toList();
+  }
+
+  Future<void> clearRoute() async => _bridge.invoke('clearRoute');
+
+  /// 路線規劃（台灣通伺服器：汽車、機車、重機、腳踏車、步行用全台 OSM 道路圖；大眾運輸用 TDX 時刻表，可轉 YouBike）。
+  Future<List<TaiwantongRoute>> route({
+    required LatLng origin, required LatLng destination, List<LatLng> waypoints = const [], TravelMode travelMode = TravelMode.driving, DateTime? departureTime, List<TransitMode> transitModes = const [], bool bike = true, int? maxWalkMeters,
+  }) async {
+    final r = await _bridge.invoke('route', _request(origin, destination, waypoints, departureTime, transitModes, bike, maxWalkMeters, travelMode));
     return ((r as List?) ?? const []).whereType<Map>().map(TaiwantongRoute.fromJson).toList();
   }
 

@@ -134,6 +134,15 @@ class MarkerId {
   String toString() => 'MarkerId($value)';
 }
 
+/// 內建圖標的類別（名稱與 JavaScript SDK 的 taiwantong.maps.markerPresets 相同）。
+enum MarkerPreset { pin, from, to, via, home, work, star, food, cafe, store, cart, fuel, charge, parking, bank, health, pill, bed, camera, park, school, temple, toilet, bus, metro, train, transit, bike, car, moto, heavy, warn }
+
+/// 內建圖標的外形。
+enum MarkerShape { pin, bubble, pushpin, circle, square, flag, dot, pill }
+
+/// 地圖樣式；auto 跟隨 darkMode。
+enum TaiwantongMapStyle { auto, standard, clean, outdoor, vivid, retro, dark, midnight, contrast }
+
 /// 標記的圖示。
 @immutable
 class BitmapDescriptor {
@@ -149,6 +158,9 @@ class BitmapDescriptor {
   static BitmapDescriptor bytes(Uint8List png, {double? width, double? height, String mimeType = 'image/png'}) => fromUrl('data:$mimeType;base64,${base64Encode(png)}', width: width, height: height);
   /// 圓點（例如公車、目前位置）。
   static BitmapDescriptor circle({double radius = 6, Color color = const Color(0xFF4285F4)}) => BitmapDescriptor._({'circle': {'radius': radius, 'color': _hex(color)}});
+  /// 內建圖標：[preset] 決定顏色與圖案，[shape] 決定外形（顏色、大小可另外指定）。
+  static BitmapDescriptor preset(MarkerPreset preset, {MarkerShape shape = MarkerShape.pin, Color? color, Color? glyphColor, String? label, bool selected = false, double scale = 1}) => BitmapDescriptor._({
+        'preset': preset.name, 'shape': shape.name, if (color != null) 'color': _hex(color), if (glyphColor != null) 'glyphColor': _hex(glyphColor), if (label != null) 'label': label, if (selected) 'selected': true, if (scale != 1) 'scale': scale});
   Map<String, Object> toJson() => _json;
   static String _hsvHex(double hue) {
     final h = (hue % 360) / 60, c = 0.85, x = c * (1 - ((h % 2) - 1).abs()), m = 0.92 - c;
@@ -222,7 +234,7 @@ class Marker {
   Map<String, Object> toJson() => {
         'id': markerId.value, 'position': position.toJson(), 'alpha': alpha, 'draggable': draggable, 'visible': visible, 'zIndex': zIndex, 'consumeTapEvents': true,
         if (infoWindow.title != null || infoWindow.snippet != null) 'infoWindow': infoWindow.toJson(),
-        if (icon.toJson().containsKey('color')) 'color': icon.toJson()['color']!,
+        for (final k in const ['color', 'preset', 'shape', 'glyphColor', 'label', 'selected', 'scale']) if (icon.toJson().containsKey(k)) k: icon.toJson()[k]!,
         if (icon.toJson().containsKey('url') || icon.toJson().containsKey('circle')) 'icon': icon.toJson(),
       };
   @override
@@ -342,33 +354,76 @@ class Circle {
 
 // ---------- 台灣通額外功能：路線、地點搜尋 ----------
 /// 交通方式（與 Google Directions 的 travelMode 相同名稱）。
-enum TravelMode { driving, walking, bicycling, transit, twoWheeler }
+/// heavyMotorcycle（大型重機）與 waiting（等車，只出現在路線分段裡）是台灣通另外加的。
+enum TravelMode { driving, walking, bicycling, transit, twoWheeler, heavyMotorcycle, waiting }
 
 extension TravelModeJson on TravelMode {
-  String get json => const {TravelMode.driving: 'DRIVING', TravelMode.walking: 'WALKING', TravelMode.bicycling: 'BICYCLING', TravelMode.transit: 'TRANSIT', TravelMode.twoWheeler: 'TWO_WHEELER'}[this]!;
+  String get json => const {TravelMode.driving: 'DRIVING', TravelMode.walking: 'WALKING', TravelMode.bicycling: 'BICYCLING', TravelMode.transit: 'TRANSIT', TravelMode.twoWheeler: 'TWO_WHEELER', TravelMode.heavyMotorcycle: 'HEAVY_MOTORCYCLE', TravelMode.waiting: 'WAITING'}[this]!;
+  static TravelMode? parse(Object? v) => TravelMode.values.where((m) => m.json == v).firstOrNull;
+}
+
+/// 大眾運輸可以限定的種類。
+enum TransitMode { bus, metro, lightRail, train, highSpeedRail }
+
+extension TransitModeJson on TransitMode {
+  String get json => const {TransitMode.bus: 'BUS', TransitMode.metro: 'METRO', TransitMode.lightRail: 'LIGHT_RAIL', TransitMode.train: 'TRAIN', TransitMode.highSpeedRail: 'HIGH_SPEED_RAIL'}[this]!;
+}
+
+DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v) : null;
+Color? _color(Object? v) => v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v) ? Color(int.parse(v.substring(1), radix: 16) | 0xFF000000) : null;
+List<LatLng> _points(Object? v) => ((v as List?) ?? const []).map(LatLng.fromJson).whereType<LatLng>().toList();
+
+/// 一種交通方式的規劃結果（TaiwantongMapController.plan）；失敗時 routes 是空的，原因在 [message]。
+@immutable
+class TaiwantongPlan {
+  const TaiwantongPlan({required this.travelMode, required this.name, required this.ok, required this.message, required this.routes, this.bestIndex});
+  final TravelMode travelMode;
+  final String name, message;
+  final bool ok;
+  final List<TaiwantongRoute> routes;
+  final int? bestIndex;
+  TaiwantongRoute? get best => bestIndex == null || bestIndex! >= routes.length ? null : routes[bestIndex!];
+  static TaiwantongPlan? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final m = TravelModeJson.parse(j['travelMode']);
+    return m == null
+        ? null
+        : TaiwantongPlan(travelMode: m, name: (j['name'] as String?) ?? '', ok: j['status'] == 'OK', message: (j['message'] as String?) ?? '', bestIndex: (j['best'] as num?)?.toInt(), routes: ((j['routes'] as List?) ?? const []).whereType<Map>().map(TaiwantongRoute.fromJson).toList());
+  }
 }
 
 /// 規劃結果的一條路線。
 @immutable
 class TaiwantongRoute {
-  const TaiwantongRoute({required this.points, required this.distanceMeters, required this.durationSeconds, required this.summary, required this.steps});
+  const TaiwantongRoute({required this.points, required this.distanceMeters, required this.durationSeconds, required this.summary, required this.steps, this.departAt, this.arriveAt});
   final List<LatLng> points;
   final int distanceMeters;
   final int durationSeconds;
   final String summary;
   final List<TaiwantongRouteStep> steps;
+
+  /// 大眾運輸的出發與抵達時間；其他交通方式是 null。
+  final DateTime? departAt, arriveAt;
   static TaiwantongRoute fromJson(Map j) => TaiwantongRoute(
       points: ((j['points'] as List?) ?? const []).map(LatLng.fromJson).whereType<LatLng>().toList(),
-      distanceMeters: (j['distanceM'] as num?)?.round() ?? 0, durationSeconds: (j['durationS'] as num?)?.round() ?? 0, summary: (j['summary'] as String?) ?? '',
-      steps: ((j['steps'] as List?) ?? const []).whereType<Map>().map((s) => TaiwantongRouteStep(instructions: (s['instructions'] as String?) ?? '', distanceMeters: (s['distanceM'] as num?)?.round(), location: LatLng.fromJson(s['location']))).toList());
+      distanceMeters: (j['distanceM'] as num?)?.round() ?? 0, durationSeconds: (j['durationS'] as num?)?.round() ?? 0, summary: (j['summary'] as String?) ?? '', departAt: _time(j['departAt']), arriveAt: _time(j['arriveAt']),
+      steps: ((j['steps'] as List?) ?? const []).whereType<Map>().map((s) => TaiwantongRouteStep(instructions: (s['instructions'] as String?) ?? '', distanceMeters: (s['distanceM'] as num?)?.round(), location: LatLng.fromJson(s['location']),
+              durationSeconds: (s['durationS'] as num?)?.round(), travelMode: TravelModeJson.parse(s['travelMode']), line: s['line'] as String?, from: s['from'] as String?, to: s['to'] as String?, departAt: _time(s['departAt']), arriveAt: _time(s['arriveAt']), color: _color(s['color']), points: _points(s['points']))).toList());
 }
 
 @immutable
 class TaiwantongRouteStep {
-  const TaiwantongRouteStep({required this.instructions, this.distanceMeters, this.location});
+  const TaiwantongRouteStep({required this.instructions, this.distanceMeters, this.location, this.durationSeconds, this.travelMode, this.line, this.from, this.to, this.departAt, this.arriveAt, this.color, this.points = const []});
   final String instructions;
-  final int? distanceMeters;
+  final int? distanceMeters, durationSeconds;
   final LatLng? location;
+
+  /// 以下是大眾運輸分段才有的：交通方式（步行、等車、搭車、YouBike）、路線名稱、上下車站、時間、建議顏色與線型。
+  final TravelMode? travelMode;
+  final String? line, from, to;
+  final DateTime? departAt, arriveAt;
+  final Color? color;
+  final List<LatLng> points;
 }
 
 /// 地點搜尋結果。

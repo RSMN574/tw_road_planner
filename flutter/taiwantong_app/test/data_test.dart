@@ -11,6 +11,8 @@ import 'package:taiwantong_app/data/api.dart';
 import 'package:taiwantong_app/data/models.dart';
 import 'package:taiwantong_app/data/settings.dart';
 import 'package:taiwantong_app/map/map_handle.dart';
+import 'package:taiwantong_app/map/map_icons.dart';
+import 'package:taiwantong_app/map/map_palettes.g.dart';
 import 'package:taiwantong_app/map/map_style.dart';
 import 'package:taiwantong_app/ui/format.dart';
 import 'package:taiwantong_app/ui/search_page.dart';
@@ -137,14 +139,32 @@ void main() {
   });
 
   test('地圖樣式：每個圖層的來源都存在、id 不重複、有 App 的資料來源', () {
-    for (final dark in [true, false]) {
-      final j = jsonDecode(buildMapStyle(tiles: 'https://x.test/{z}/{x}/{y}.mvt', dark: dark)) as Map, src = (j['sources'] as Map).keys.toSet(), layers = (j['layers'] as List).cast<Map>();
+    expect(mapPalettes.length, greaterThanOrEqualTo(8));
+    for (final style in mapPalettes.keys) {
+      final j = jsonDecode(buildMapStyle(tiles: 'https://x.test/{z}/{x}/{y}.mvt', style: style)) as Map, src = (j['sources'] as Map).keys.toSet(), layers = (j['layers'] as List).cast<Map>();
       expect(src, containsAll(MapSources.all));
       expect(layers.map((l) => l['id']).toSet(), hasLength(layers.length));
       for (final l in layers.skip(1)) {
         expect(src, contains(l['source']), reason: '${l['id']}');
       }
     }
+  });
+
+  test('地圖樣式：自動依深淺色，名稱不認得時不會壞；換標記外形會重新載入', () {
+    expect([resolveMapStyle('auto', dark: false), resolveMapStyle('auto', dark: true), resolveMapStyle('retro', dark: true), resolveMapStyle('沒有這個', dark: false)], ['standard', 'dark', 'retro', 'standard']);
+    expect(buildMapStyle(tiles: 't', style: 'retro', tag: 'pin'), isNot(buildMapStyle(tiles: 't', style: 'retro', tag: 'bubble')));
+  });
+
+  testWidgets('標記：每個類別都有圖案，三種外形都畫得出來', (tester) async {
+    expect(markerGlyphs.keys.toSet(), markerColors.keys.toSet());
+    expect([placeMarker('food'), placeMarker('food', small: true), placeMarker('沒有這類')], ['pin-food', 'poi-food', 'pin-pin']);
+    await tester.runAsync(() async {
+      for (final shape in MarkerShape.values) {
+        final icons = await MapIcons.load(1, shape);
+        expect(icons.keys, containsAll(['pin-pin', 'pin-to', 'poi-food', 'st-train', 'st-metro']));
+        expect(icons.values.every((b) => b.length > 100), isTrue);
+      }
+    });
   });
 
   test('縮放層級：512 像素圖磚，赤道 z0 的一張圖磚寬 40075 公里', () {

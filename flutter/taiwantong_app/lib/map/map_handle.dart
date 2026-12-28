@@ -47,10 +47,10 @@ class MapHandle extends ChangeNotifier {
 
   void styleReloading() => _styleReady = false;
 
-  Future<void> onStyleLoaded() async {
+  Future<void> onStyleLoaded(MarkerShape shape) async {
     final c = _c;
     if (c == null) return;
-    final icons = await MapIcons.load(_dpr);
+    final icons = await MapIcons.load(_dpr, shape);
     if (_c != c) return;
     for (final e in icons.entries) {
       await c.addImage(e.key, e.value);
@@ -59,6 +59,7 @@ class MapHandle extends ChangeNotifier {
         c.addSymbolLayer(source, id, p, belowLayerId: below, sourceLayer: sourceLayer, minzoom: min, filter: filter, enableInteraction: false);
     await symbols('osm', 'oneway', const SymbolLayerProperties(iconImage: 'oneway', symbolPlacement: 'line', symbolSpacing: 140, iconRotate: ['match', ['get', 'oneway'], 2, 180, 0], iconRotationAlignment: 'map', iconPadding: 8),
         below: 'road-label', sourceLayer: 'road', min: 15.5, filter: ['has', 'oneway']);
+    await symbols('osm', 'place-station-dot', const SymbolLayerProperties(iconImage: ['case', ['<', ['get', 'sub'], 3], 'st-train', 'st-metro'], iconPadding: 1), sourceLayer: 'place', min: 11, filter: ['==', ['get', 'kind'], 'station'], below: 'stop');
     await symbols(MapSources.buses, 'bus', const SymbolLayerProperties(iconImage: ['get', 'icon'], iconAllowOverlap: true, iconSize: 1));
     await symbols(MapSources.me, 'me-heading', const SymbolLayerProperties(iconImage: 'me-heading', iconRotate: ['get', 'heading'], iconRotationAlignment: 'map', iconAllowOverlap: true, iconIgnorePlacement: true),
         filter: ['all', ['has', 'heading'], ['==', ['get', 'icon'], 'me']]);

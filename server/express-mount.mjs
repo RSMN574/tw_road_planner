@@ -11,7 +11,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { ROOT, readConfig } from './config.mjs';
-import { createApp, startPlacesSync, startTransitSync } from './server.mjs';
+import { createApp, startFlowPoller, startPlacesSync, startTransitSync } from './server.mjs';
 
 export function busPlanner(opts = {}) {
   const e = process.env, E = (k, d) => (e['BUS_PLANNER_' + k] ?? d);
@@ -29,6 +29,7 @@ export function busPlanner(opts = {}) {
     TDX_UPSTREAM: E('TDX_UPSTREAM', 'https://tdx.transportdata.tw/api/basic/v2'),
     // v1.24 大眾運輸：BUS_PLANNER_TRANSIT_CITY／METRO／RAIL（沒設定時照 transit-sync 寫的 selection.json）、TRANSIT_SOURCE（tdx／mysql）、TRANSIT_SYNC_HOURS（預設 0＝不自動同步，用排程跑 transit-sync）
     ...Object.fromEntries(['TRANSIT_CITY', 'TRANSIT_METRO', 'TRANSIT_RAIL', 'TRANSIT_MAX_WALK_M', 'TRANSIT_SOURCE'].filter(k => E(k) !== undefined).map(k => [k, E(k)])),
+    TRAFFIC_POLL_MIN: E('TRAFFIC_POLL_MIN', '5'),             // v1.26 即時路況：每 5 分鐘向 TDX 更新（一次 13 個呼叫）；0＝關閉
     TRANSIT_SYNC_HOURS: E('TRANSIT_SYNC_HOURS', '0'), ...(opts.env || {})
   });
   const tokenFile = opts.tokenFile ?? e.TOKEN_FILE ?? path.resolve(process.cwd(), 'token.txt');      // 與原伺服器同一個 token.txt
@@ -46,6 +47,7 @@ export function busPlanner(opts = {}) {
   // v1.23：停車場、充電站、TDX 觀光資料每 7 天自動更新（token 照樣讀 server_2 的 token.txt）；BUS_PLANNER_PLACES_SYNC=0 關閉
   if (cfg.osm && cfg.osm.enabled && E('PLACES_SYNC', '1') !== '0' && opts.placesSync !== false) startPlacesSync(cfg);
   if (cfg.osm && cfg.osm.enabled && cfg.transitSyncHours > 0 && opts.transitSync !== false) startTransitSync(cfg);   // v1.24：BUS_PLANNER_TRANSIT_SYNC_HOURS=6 → 每 6 小時同步（子行程，全台約需 1.5 GB 記憶體）
+  const flow = cfg.osm && cfg.osm.enabled && cfg.traffic.pollMin > 0 && opts.trafficPoll !== false ? startFlowPoller(cfg, { getToken, tag: '[bus-planner] ' }) : null;
   const readyP = opts.loadNow ? loadOsm() : new Promise(r => setTimeout(() => r(loadOsm()), opts.loadDelayMs ?? 0));
 
   const mw = (req, res) => {
@@ -54,6 +56,6 @@ export function busPlanner(opts = {}) {
     if (req.url.split('?')[0] === '/' && !p.endsWith('/')) { res.writeHead(301, { Location: p + '/' + (q ? '?' + q : '') }); return res.end(); }
     handler(req, res);
   };
-  mw.cfg = cfg; mw.handler = handler; mw.reload = loadOsm; mw.ready = readyP; mw.osmReady = readyP; mw.close = () => be.close();
+  mw.cfg = cfg; mw.handler = handler; mw.reload = loadOsm; mw.ready = readyP; mw.osmReady = readyP; mw.close = () => { if (flow) flow.stop(); return be.close(); };
   return mw;
 }

@@ -260,7 +260,7 @@ body.ds :focus-visible { outline: 3px solid var(--c-primary); outline-offset: 2p
 body.ds.navigating #dsTop, body.ds.navigating #dsMenu { display: none; }
 
 /* 選單 */
-#dsMenu { position: fixed; z-index: 40; top: calc(76px + env(safe-area-inset-top)); left: var(--sp-3); width: min(320px, calc(100vw - 24px)); padding: var(--sp-4); background: var(--c-surface-solid); color: var(--c-text); border-radius: var(--r-md); box-shadow: var(--sh-2); }
+#dsMenu { position: fixed; z-index: 40; top: calc(76px + env(safe-area-inset-top)); left: var(--sp-3); width: min(320px, calc(100vw - 24px)); padding: var(--sp-4); background: var(--c-surface-solid); color: var(--c-text); border-radius: var(--r-md); box-shadow: var(--sh-2); max-height: calc(100dvh - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 #dsMenu[hidden], #dsLayers[hidden], #dsEventCard[hidden] { display: none; }
 .ds-sec { font-size: var(--fs-xs); font-weight: 600; color: var(--c-text-2); margin: var(--sp-3) 0 var(--sp-2); letter-spacing: .02em; }
 .ds-sec:first-child { margin-top: 0; }
@@ -426,7 +426,7 @@ body.ds.navigating #osmAttr { top: auto; bottom: calc(170px + env(safe-area-inse
 #poiChips button .ic { color: var(--c-primary); }
 body.has-dest #poiChips, body.ds.navigating #poiChips, body.poi-mode #poiChips { display: none; }
 @media (max-width: 899px) { body.ds:not(.has-dest):not(.poi-mode):not(.navigating) #mapCtl .ds-fab-group.top { top: calc(var(--sp-3) + var(--tap) + 64px + env(safe-area-inset-top)); } }
-@media (min-width: 900px) { #poiChips { right: auto; width: 380px; flex-wrap: wrap; overflow: visible; } body.ds:not(.has-dest):not(.poi-mode) #panel { top: calc(170px + env(safe-area-inset-top)); max-height: calc(100dvh - 186px); } }
+@media (min-width: 900px) { #poiChips { right: auto; width: 380px; flex-wrap: wrap; overflow: visible; } body.ds:not(.has-dest):not(.poi-mode) #panel { top: calc(214px + env(safe-area-inset-top)); max-height: calc(100dvh - 230px); } }
 
 /* 下拉：地點／道路分區 */
 .ds-results .po-sec { min-height: 0 !important; padding: 8px 16px 4px !important; font-size: var(--fs-xs) !important; font-weight: 600; color: var(--c-text-2); background: var(--c-surface-2); cursor: default; }
@@ -459,10 +459,10 @@ body.poi-mode #dsQuick, body.poi-mode #dsPlan { display: none !important; }
 
 /* 地圖標記 */
 .po-mk, .po-cl { cursor: pointer; }
-.po-pin { fill: #C5221F; stroke: #fff; stroke-width: 2; } .po-mk.sel .po-pin { fill: var(--c-primary); }
-.po-mk text { fill: #fff; font-size: 11px; font-weight: 700; pointer-events: none; } .po-mk.sel text { font-size: 13px; }
+.po-no { fill: var(--c-surface-solid); stroke: var(--c-text-2); stroke-width: 1.2; }
+.po-mk text { fill: var(--c-text); font-size: 10px; font-weight: 700; pointer-events: none; }
 .po-mk text.po-lbl { fill: var(--c-text); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--c-surface-solid); stroke-width: 3px; }
-.po-cl-c { fill: var(--c-surface-solid); stroke: #C5221F; stroke-width: 3; } .po-cl text { fill: #C5221F; font-size: 12px; font-weight: 700; pointer-events: none; }
+.po-cl-c { stroke: #fff; stroke-width: 2.2; } .po-cl text { fill: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
 
 /* 地點詳細卡 */
 #poiCard { position: absolute; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(116px + env(safe-area-inset-bottom)); width: min(380px, calc(100vw - 24px)); max-height: 60dvh; overflow-y: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-surface-solid); color: var(--c-text); border-radius: var(--r-md); box-shadow: var(--sh-2); font-size: var(--fs-sm); }
@@ -550,3 +550,10 @@ body.ds.navigating #busCard { display: none; }
 #navSpeed.over { background: #FEF7E0; color: #3C2A00; } #navSpeed.over #nsWarn { color: #C5221F; } #navSpeed.over .ns-cur b { color: #C5221F; }
 #navSpeed[data-q="poor"] .ns-cur b, #navSpeed[data-q="lost"] .ns-cur b { opacity: .45; }
 @media (min-width: 900px) { body.ds #navSpeed { left: var(--sp-3); bottom: 190px; } }
+
+/* ---------- 地圖樣式與標記外形的選單（v1.26）---------- */
+.lk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lk-grid button { padding: 4px 4px 6px; border: 2px solid transparent; border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); font-size: 12px; min-height: 44px; }
+.lk-grid button svg { display: block; width: 100%; height: 34px; border-radius: 6px; margin-bottom: 4px; }
+.lk-grid button.lk-mk svg { width: auto; height: 40px; margin-inline: auto; }
+.lk-grid button[aria-checked="true"] { border-color: var(--c-primary); font-weight: 700; }

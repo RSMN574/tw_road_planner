@@ -11,12 +11,15 @@ const defaultServer = String.fromEnvironment('SERVER', defaultValue: 'https://rs
 class AppSettings extends ChangeNotifier {
   AppSettings(this._p) {
     themeMode = ThemeMode.values.asNameMap()[_p.getString('theme')] ?? ThemeMode.system;
+    mapStyle = _p.getString('mapStyle') ?? 'auto';
+    markerShape = _p.getString('markerShape') ?? 'pin';
     voice = _p.getBool('voice') ?? true;
     headingUp = _p.getBool('headingUp') ?? true;
     tilt = _p.getBool('tilt') ?? true;
     server = _p.getString('server') ?? defaultServer;
     mode = _p.getString('mode') ?? 'car';
-    heavy = _p.getBool('heavy') ?? false;
+    if (mode == 'moto' && (_p.getBool('heavy') ?? false)) setMode('heavy'); // 舊版：重機是機車底下的開關
+    _p.remove('heavy');
     home = _place('home');
     work = _place('work');
     favorites = _list('favorites');
@@ -26,9 +29,12 @@ class AppSettings extends ChangeNotifier {
 
   final SharedPreferences _p;
   late ThemeMode themeMode;
-  late bool voice, headingUp, tilt, heavy;
+  late bool voice, headingUp, tilt;
 
-  /// 上次用的交通方式：car、transit、moto、bike、walk。
+  /// 地圖樣式（mapPalettes 的名稱；auto 跟隨外觀）與標記外形（MarkerShape 的名稱）。
+  late String mapStyle, markerShape;
+
+  /// 上次用的交通方式：car、moto、heavy、transit、bike、walk。
   late String server, mode;
   Place? home, work;
   late List<Place> favorites, recents;
@@ -47,6 +53,18 @@ class AppSettings extends ChangeNotifier {
   void setTheme(ThemeMode v) {
     themeMode = v;
     _p.setString('theme', v.name);
+    notifyListeners();
+  }
+
+  void setMapStyle(String v) {
+    mapStyle = v;
+    _p.setString('mapStyle', v);
+    notifyListeners();
+  }
+
+  void setMarkerShape(String v) {
+    markerShape = v;
+    _p.setString('markerShape', v);
     notifyListeners();
   }
 
@@ -71,11 +89,6 @@ class AppSettings extends ChangeNotifier {
   void setMode(String v) {
     mode = v;
     _p.setString('mode', v);
-  }
-
-  void setHeavy(bool v) {
-    heavy = v;
-    _p.setBool('heavy', v);
   }
 
   void setServer(String v) {

@@ -18,7 +18,7 @@
   const M = taiwantong.maps, q = new URLSearchParams(location.search);
   const send = o => { const s = JSON.stringify(o); if (window.TaiwantongChannel && window.TaiwantongChannel.postMessage) window.TaiwantongChannel.postMessage(s); else if (window.parent !== window) window.parent.postMessage(s, '*'); };
   const ll = p => (p ? { lat: p.lat(), lng: p.lng() } : null);
-  let map = null, traffic = null, myLoc = null, myAcc = null;
+  let map = null, traffic = null, dirs = null, myLoc = null, myAcc = null;
   const markers = new Map(), infos = new Map(), polylines = new Map(), polygons = new Map(), circles = new Map();
   const camera = () => ({ target: ll(map.getCenter()), zoom: map.getZoom() });
   // 依 id 增刪改：items＝[{ id, ... }]；make(item) 建新的；update(obj, item) 改既有的
@@ -28,7 +28,7 @@
     for (const [id, o] of store) if (!keep.has(id)) { o.setMap(null); store.delete(id); const iw = infos.get(id); if (iw) { iw.close(); infos.delete(id); } }
   }
   const icon = m => (m.icon && m.icon.url ? { url: m.icon.url, scaledSize: m.icon.width ? new M.Size(m.icon.width, m.icon.height) : undefined, anchor: m.icon.anchorX != null ? new M.Point(m.icon.anchorX, m.icon.anchorY) : undefined } : m.icon && m.icon.circle ? { path: M.SymbolPath.CIRCLE, scale: m.icon.circle.radius || 6, fillColor: m.icon.circle.color || '#4285F4', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 } : undefined);
-  const markerOpts = m => ({ position: m.position, title: m.title || (m.infoWindow && m.infoWindow.title) || '', label: m.label || undefined, icon: icon(m), color: m.color || undefined, draggable: !!m.draggable, visible: m.visible !== false, zIndex: m.zIndex || 0, opacity: m.alpha ?? 1, clickable: m.consumeTapEvents !== false });
+  const markerOpts = m => ({ position: m.position, title: m.title || (m.infoWindow && m.infoWindow.title) || '', label: m.label || undefined, icon: icon(m), color: m.color || undefined, preset: m.preset || undefined, shape: m.shape || undefined, glyph: m.glyph ?? undefined, glyphColor: m.glyphColor || undefined, selected: !!m.selected, scale: m.scale || undefined, draggable: !!m.draggable, visible: m.visible !== false, zIndex: m.zIndex || 0, opacity: m.alpha ?? 1, clickable: m.consumeTapEvents !== false });
   function makeMarker(m) {
     const k = new M.Marker({ ...markerOpts(m), map });
     k.addListener('click', () => { send({ event: 'markerTap', markerId: m.id }); const iw = m.infoWindow && (m.infoWindow.title || m.infoWindow.snippet); if (iw) showInfo(m.id); });
@@ -52,9 +52,13 @@
     if (a.target && animate && a.zoom == null) { map.panTo(a.target); return; }
     if (a.zoom != null) map.setZoom(a.zoom); if (a.target) (animate ? map.panTo(a.target) : map.setCenter(a.target));
   }
+  const reqOf = a => ({ origin: a.origin, destination: a.destination, waypoints: (a.waypoints || []).map(location => ({ location })), travelMode: a.travelMode || 'DRIVING', provideRouteAlternatives: a.alternatives !== false, departureTime: a.departureTime, drivingOptions: { departureTime: a.departureTime }, transitOptions: { departureTime: a.departureTime, modes: a.transitModes, bike: a.bike, maxWalkMeters: a.maxWalkMeters } });
+  const time = t => (t && t.value && !isNaN(t.value) ? t.value.toISOString() : null);
+  const routesJson = r => r.routes.map(x => { const l = x.legs[0]; return { points: x.overview_path.map(ll), distanceM: l.distance.value, durationS: l.duration.value, summary: x.summary, departAt: time(l.departure_time), arriveAt: time(l.arrival_time),
+    steps: l.steps.map(s => ({ instructions: s.instructions, distanceM: s.distance ? s.distance.value : null, durationS: s.duration ? s.duration.value : null, location: ll(s.start_location), travelMode: s.travel_mode || null, color: s.color || null, line: s.transit ? s.transit.line.name : null, from: s.transit ? s.transit.departure_stop.name : s.bike ? s.bike.from : null, to: s.transit ? s.transit.arrival_stop.name : s.bike ? s.bike.to : null, departAt: s.transit ? time(s.transit.departure_time) : null, arriveAt: s.transit ? time(s.transit.arrival_time) : null, points: s.path ? s.path.map(ll) : [] })) }; });
   const H = {
     init(a) {
-      map = new M.Map(document.getElementById('map'), { center: a.target || { lat: 23.7, lng: 121 }, zoom: a.zoom ?? 8, theme: a.theme || 'light', zoomControl: a.zoomControls !== false, gestureHandling: a.gestures === false ? 'none' : 'auto', minZoom: a.minZoom, maxZoom: a.maxZoom, apiBase: a.apiBase || undefined });
+      map = new M.Map(document.getElementById('map'), { center: a.target || { lat: 23.7, lng: 121 }, zoom: a.zoom ?? 8, theme: a.theme || 'light', mapStyle: a.mapStyle || undefined, zoomControl: a.zoomControls !== false, gestureHandling: a.gestures === false ? 'none' : 'auto', minZoom: a.minZoom, maxZoom: a.maxZoom, apiBase: a.apiBase || undefined });
       map.addListener('click', e => send({ event: 'tap', latLng: ll(e.latLng) }));
       map.addListener('rightclick', e => send({ event: 'longPress', latLng: ll(e.latLng) }));
       map.addListener('dragstart', () => send({ event: 'cameraMoveStarted' }));
@@ -73,7 +77,7 @@
     getScreenCoordinate(a) { const p = map._toPx(new M.LatLng(a)); return { x: Math.round(p[0]), y: Math.round(p[1]) }; },
     getLatLng(a) { return ll(map._fromPx(a.x, a.y)); },
     showInfoWindow(a) { showInfo(a.markerId); }, hideInfoWindow(a) { const iw = infos.get(a.markerId); if (iw) iw.close(); }, isInfoWindowShown(a) { const iw = infos.get(a.markerId); return !!(iw && iw.getMap()); },
-    setTheme(a) { map.setOptions({ theme: a.theme }); },
+    setTheme(a) { map.setOptions({ theme: a.theme }); }, setMapStyle(a) { map.setMapStyle(a.style || "auto"); },
     setTrafficEnabled(a) { if (a.enabled && !traffic) { traffic = new M.TrafficLayer(); traffic.setMap(map); } else if (!a.enabled && traffic) { traffic.setMap(null); traffic = null; } },
     // 目前位置：由 App 用原生定位（例如 geolocator）推進來，不在 WebView 裡要定位權限
     setMyLocation(a) {
@@ -81,8 +85,12 @@
       if (!myLoc) { myAcc = new M.Circle({ center: a, radius: a.accuracy || 20, strokeWeight: 0, fillColor: '#4285F4', fillOpacity: 0.15, clickable: false, map }); myLoc = new M.Marker({ position: a, icon: { path: M.SymbolPath.CIRCLE, scale: 7, fillColor: '#4285F4', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }, clickable: false, zIndex: 999, map }); }
       else { myLoc.setPosition(a); myAcc.setCenter(a); myAcc.setRadius(a.accuracy || 20); }
     },
-    async route(a) { const r = await new M.DirectionsService().route({ origin: a.origin, destination: a.destination, waypoints: (a.waypoints || []).map(location => ({ location })), travelMode: a.travelMode || 'DRIVING' });
-      return r.routes.map(x => ({ points: x.overview_path.map(ll), distanceM: x.legs[0].distance.value, durationS: x.legs[0].duration.value, summary: x.summary, steps: x.legs[0].steps.map(s => ({ instructions: s.instructions, distanceM: s.distance ? s.distance.value : null, location: ll(s.start_location) })) })); },
+    async route(a) { return routesJson(await new M.DirectionsService().route(reqOf(a))); },
+    // 比較多種交通方式；show＝true 時把最快的畫出來
+    async plan(a) { const r = await new M.PlannerService().plan({ ...reqOf(a), modes: a.modes }); return r.plans.map(p => ({ travelMode: p.travelMode, name: p.name, status: p.status, message: p.message, best: p.best ? p.best.routeIndex : null, routes: p.result ? routesJson(p.result) : [] })); },
+    // 規劃並畫在地圖上（起終點標記、分段顏色、其他方案灰線）
+    async showRoute(a) { const r = await new M.DirectionsService().route(reqOf(a)); if (!dirs) { dirs = new M.DirectionsRenderer({ map, showAlternatives: true }); dirs.addListener('routeindex_changed', () => send({ event: 'routeSelected', index: dirs.getRouteIndex() })); } dirs.setOptions({ routeIndex: Math.min(a.index || 0, r.routes.length - 1), showAlternatives: a.alternatives !== false }); dirs.setMap(map); dirs.setDirections(r); return routesJson(r); },
+    clearRoute() { if (dirs) dirs.setMap(null); },
     async geocode(a) { const r = await new M.Geocoder().geocode(a.location ? { location: a.location } : { address: a.address }); return r.results.slice(0, 10).map(x => ({ name: x.name || x.formatted_address, address: x.formatted_address, location: ll(x.geometry.location), placeId: x.place_id })); }
   };
   window.twBridge = {
@@ -95,7 +103,7 @@
   };
   window.addEventListener('message', e => { if (typeof e.data === 'string' && e.data.indexOf('"method"') > 0) window.twBridge.handle(e.data); });
   // 網址參數可以直接初始化（瀏覽器測試用）：embed.html?lat=25.04&lng=121.51&zoom=15
-  if (q.has('lat')) H.init({ target: { lat: +q.get('lat'), lng: +q.get('lng') }, zoom: +(q.get('zoom') || 14), theme: q.get('theme') || 'light' });
+  if (q.has('lat')) H.init({ target: { lat: +q.get('lat'), lng: +q.get('lng') }, zoom: +(q.get('zoom') || 14), theme: q.get('theme') || 'light', mapStyle: q.get('style') || undefined });
   send({ event: 'ready', sdk: M.version });
 })();
 </script>

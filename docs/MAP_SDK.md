@@ -37,17 +37,18 @@ SDK 預設向「載入 maps.js 的同一個伺服器」要資料；要指定別�
 
 | 類別 | 支援 | 說明 |
 |---|---|---|
-| `Map` | `getCenter` `setCenter` `getZoom` `setZoom` `panTo` `panBy` `fitBounds(bounds, padding)` `panToBounds` `getBounds` `getDiv` `setOptions` `addListener` | 選項：`center` `zoom` `minZoom`(5) `maxZoom`(21) `zoomControl` `disableDefaultUI` `gestureHandling`（`'none'` 關閉手勢）`scrollwheel` `disableDoubleClickZoom` `theme`（`'light'`／`'dark'`，台灣通專屬）`traffic`（`true`＝顯示即時路況）`apiBase` |
+| `Map` | `getCenter` `setCenter` `getZoom` `setZoom` `panTo` `panBy` `fitBounds(bounds, padding)` `panToBounds` `getBounds` `getDiv` `setOptions` `addListener` | 選項：`center` `zoom` `minZoom`(5) `maxZoom`(21) `zoomControl` `disableDefaultUI` `gestureHandling`（`'none'` 關閉手勢）`scrollwheel` `disableDoubleClickZoom` `theme`（`'light'`／`'dark'`，台灣通專屬）`mapStyle`（8 種樣式或自訂配色，見 1.4）`traffic`（`true`＝顯示即時路況）`apiBase` |
 | `LatLng` `LatLngBounds` `Point` `Size` | 與 Google 相同（`lat()` `lng()` `equals` `toJSON` `toUrlValue`；`extend` `contains` `union` `getCenter` `getNorthEast` `getSouthWest` `isEmpty` `toSpan`） | 也接受 `{ lat, lng }` 物件常數 |
-| `Marker` | `setMap` `getPosition` `setPosition` `setIcon` `setLabel` `setTitle` `setVisible` `setDraggable` `setZIndex` `setOpacity` `setOptions` | `icon`：圖片網址、`{ url, scaledSize, anchor }`、`{ path: SymbolPath.CIRCLE, scale, fillColor, strokeColor }`；`label`：字串或 `{ text, color, fontSize }`；事件 `click` `dragstart` `drag` `dragend` |
+| `Marker` | `setMap` `getPosition` `setPosition` `setIcon` `setLabel` `setPreset` `setShape` `setSelected` `setTitle` `setVisible` `setDraggable` `setZIndex` `setOpacity` `setOptions` | `icon`：圖片網址、`{ url, scaledSize, anchor }`、`{ path: SymbolPath.CIRCLE, scale, fillColor, strokeColor }`；**內建圖標**：`preset` `shape` `color` `glyph` `glyphColor` `selected` `scale`（見 1.5）；`label`：字串或 `{ text, color, fontSize }`；事件 `click` `dragstart` `drag` `dragend` |
 | `InfoWindow` | `open({ anchor, map })`、`open(map, marker)` `close` `setContent`（字串或 DOM）`setPosition` `setOptions` | 事件 `closeclick` `domready` |
 | `Polyline` | `setPath` `getPath`（`MVCArray`）`setOptions` `setVisible` | `strokeColor` `strokeOpacity` `strokeWeight` `zIndex` `clickable` `icons`（虛線：`[{ icon: { strokeOpacity: 1 }, repeat: '10px' }]`） |
 | `Polygon` `Rectangle` `Circle` | 與 Google 相同的選項（`paths`（含洞）`bounds` `center` `radius`（公尺）`fillColor` `fillOpacity`…） | 事件 `click` |
 | `OverlayView` | `onAdd` `draw` `onRemove` `getPanes` `getProjection`（`fromLatLngToDivPixel` 等） | 自訂覆蓋物 |
 | `MVCObject` `MVCArray` | `set` `get` `addListener`；`push` `getAt` `setAt` `removeAt` `getArray` `forEach` | |
 | `event` | `addListener` `addListenerOnce` `removeListener` `clearListeners` `clearInstanceListeners` `trigger` `addDomListener` | 地圖事件：`click` `dblclick` `rightclick`／`contextmenu`（長按）`mousemove` `dragstart` `drag` `dragend` `zoom_changed` `center_changed` `bounds_changed` `idle` `tilesloaded` `resize` |
-| `DirectionsService` | `route(request[, callback])` 回傳 Promise | `travelMode`：`DRIVING` `WALKING` `BICYCLING` `TRANSIT` `TWO_WHEELER`（機車）；`origin`／`destination` 可以是座標或文字（自動搜尋）；`waypoints`；`provideRouteAlternatives`；`drivingOptions.departureTime`；`transitOptions.departureTime`。結果是 Google 的 `DirectionsResult` 格式（`routes[].legs[].distance/duration/steps`、`overview_path`、`overview_polyline`、`bounds`），另附 `routes[].taiwantong`（速限、即時路況、原始資料） |
-| `DirectionsRenderer` | `setMap` `setDirections` `setRouteIndex` `setOptions` | `suppressMarkers` `preserveViewport` `polylineOptions` |
+| `DirectionsService` | `route(request[, callback])` 回傳 Promise | `travelMode`：`DRIVING` `WALKING` `BICYCLING` `TRANSIT` `TWO_WHEELER`（機車）`HEAVY_MOTORCYCLE`（大型重機，台灣通專屬）；`origin`／`destination` 可以是座標或文字（自動搜尋）；`waypoints`；`provideRouteAlternatives`；`drivingOptions.departureTime`；`transitOptions`：`departureTime`、`modes`（`BUS` `METRO` `LIGHT_RAIL` `TRAIN` `HIGH_SPEED_RAIL`）、`bike`（`false`＝不用 YouBike）、`maxWalkMeters`、`maxTransfers`；`arrivalTime` 不支援，會回 `INVALID_REQUEST`。結果是 Google 的 `DirectionsResult` 格式（`routes[].legs[].distance/duration/steps`、`overview_path`、`overview_polyline`、`bounds`），另附 `routes[].taiwantong`（速限、即時路況、原始資料） |
+| `PlannerService`（台灣通專屬） | `plan(request)` 回傳 Promise | 一次比較多種交通方式，見 1.6 |
+| `DirectionsRenderer` | `setMap` `setDirections` `setRouteIndex` `getRouteIndex` `setOptions` | `suppressMarkers` `preserveViewport` `polylineOptions` `markerOptions`（起終點圖標）`showAlternatives`（其他方案畫灰線，點一下切換；事件 `routeindex_changed`）。大眾運輸依路段上色，步行畫虛線 |
 | `Geocoder` | `geocode({ address })`（店家、地標、路名、「緯度,經度」）、`geocode({ location })`（反查最近道路） | 結果：`formatted_address` `geometry.location` `place_id` `types` |
 | `TrafficLayer` | `setMap` | TDX 即時路況（紅黃綠） |
 | `geometry.spherical` | `computeDistanceBetween` `computeLength` `computeHeading` `computeOffset` | |
@@ -55,10 +56,51 @@ SDK 預設向「載入 maps.js 的同一個伺服器」要資料；要指定別�
 
 ### 1.3 與 Google 不同的地方（誠實清單）
 
-- **沒有**：衛星圖、街景、3D 建築、`MapTypeId` 只有一般地圖、地圖旋轉與傾斜（`heading`／`tilt`）、Places API（自動完成、評論、照片）、Distance Matrix、Elevation、`Data` 圖層（GeoJSON）、`KmlLayer`、Advanced Markers（`AdvancedMarkerElement`）、自訂樣式 JSON（`styles`；改用 `theme: 'dark'`）。
+- **沒有**：衛星圖、街景、3D 建築、衛星與地形的 `MapTypeId`（`setMapTypeId` 只換配色樣式）、地圖旋轉與傾斜（`heading`／`tilt`）、Places API（自動完成、評論、照片）、Distance Matrix、Elevation、`Data` 圖層（GeoJSON）、`KmlLayer`、Advanced Markers（`AdvancedMarkerElement`）、Google 格式的樣式 JSON（`styles`；改用 `mapStyle`）。
 - 路線：大眾運輸是台灣通自己的時刻表規劃（台鐵、高鐵、捷運、輕軌、公車）；路線時間是推估（介面標示），不是 Google 的交通預測。
 - 地名搜尋的資料來自 OpenStreetMap 與 TDX：門牌地址的完整度不如 Google。
 - 地圖畫面右下角的資料來源標示不能移除。
+
+### 1.4 地圖樣式
+
+| 名稱 | 樣式 | | 名稱 | 樣式 |
+|---|---|---|---|---|
+| `standard` | 標準 | | `retro` | 復古 |
+| `clean` | 簡約（適合疊資料） | | `dark` | 深色 |
+| `outdoor` | 戶外 | | `midnight` | 午夜藍 |
+| `vivid` | 鮮明 | | `contrast` | 高對比 |
+
+```js
+const map = new taiwantong.maps.Map(el, { center, zoom: 14, mapStyle: 'retro' });   // 'auto'（預設）依 theme 用標準或深色
+map.setMapStyle('midnight');
+map.setMapStyle({ base: 'clean', water: '#A5D8FF', roads: { motorway: '#7048E8' } });   // 以現有樣式為底，只改幾個顏色
+taiwantong.maps.mapStyles;   // [{ name, label, dark, swatch }]，用來做選單
+```
+
+### 1.5 內建圖標
+
+```js
+new taiwantong.maps.Marker({ map, position, preset: 'food', shape: 'bubble' });
+new taiwantong.maps.Marker({ map, position, preset: 'metro', shape: 'pill', label: '台北車站', color: '#E3002C' });
+marker.setSelected(true);   // 放大並加外圈
+```
+
+- 類別 `preset`（31 種加上預設的 `pin`）：`from` `to` `via` `home` `work` `star` `food` `cafe` `store` `cart` `fuel` `charge` `parking` `bank` `health` `pill` `bed` `camera` `park` `school` `temple` `toilet` `bus` `metro` `train` `transit` `bike` `car` `moto` `heavy` `warn`。清單：`maps.markerPresets`。
+- 外形 `shape`：`pin` 水滴、`bubble` 圓角方塊、`pushpin` 圖釘、`circle` 圓形、`square` 方形、`flag` 旗子、`dot` 圓點、`pill` 文字膠囊。清單：`maps.markerShapes`。
+
+### 1.6 比較各種交通方式
+
+```js
+const { plans, fastest } = await new taiwantong.maps.PlannerService().plan({
+  origin: '台北車站', destination: '淡江大學',
+  modes: ['DRIVING', 'HEAVY_MOTORCYCLE', 'TRANSIT'],          // 省略＝開車、機車、大眾運輸、腳踏車、步行
+  transitOptions: { bike: true, maxWalkMeters: 1000 },
+});
+for (const p of plans) console.log(p.name, p.best ? p.best.duration.text : p.message);
+new taiwantong.maps.DirectionsRenderer({ map, showAlternatives: true, directions: fastest.result, routeIndex: fastest.best.routeIndex });
+```
+
+每種方式各自成功或失敗（`status`、`message`），一種失敗不影響其他種；全部失敗時 `fastest` 是 `null`。大眾運輸不支援 `waypoints`。大眾運輸步驟的 `travel_mode` 有 `WALKING` `TRANSIT` `BICYCLING`（YouBike）`WAITING`（等車）。
 
 ---
 
@@ -119,13 +161,13 @@ class _MapPageState extends State<MapPage> {
 
 | google_maps_flutter | taiwantong_maps |
 |---|---|
-| `GoogleMap(...)` 參數 | `initialCameraPosition` `markers` `polylines` `polygons` `circles` `onMapCreated` `onTap` `onLongPress` `onCameraMoveStarted` `onCameraMove` `onCameraIdle` `zoomControlsEnabled` `scrollGesturesEnabled` `zoomGesturesEnabled` `minMaxZoomPreference` `trafficEnabled` `gestureRecognizers`；另有 `serverUrl`、`darkMode`。`mapType`、`compassEnabled`、`rotateGesturesEnabled`、`tiltGesturesEnabled`、`myLocationEnabled` 可傳但沒有作用（見下） |
+| `GoogleMap(...)` 參數 | `initialCameraPosition` `markers` `polylines` `polygons` `circles` `onMapCreated` `onTap` `onLongPress` `onCameraMoveStarted` `onCameraMove` `onCameraIdle` `zoomControlsEnabled` `scrollGesturesEnabled` `zoomGesturesEnabled` `minMaxZoomPreference` `trafficEnabled` `gestureRecognizers`；另有 `serverUrl`、`darkMode`、`mapStyle`（`TaiwantongMapStyle`，8 種＋`auto`）、`onRouteSelected`。`mapType`、`compassEnabled`、`rotateGesturesEnabled`、`tiltGesturesEnabled`、`myLocationEnabled` 可傳但沒有作用（見下） |
 | `Marker` | `markerId` `position` `infoWindow`（`title` `snippet` `onTap`）`icon` `alpha` `draggable` `visible` `zIndex` `onTap` `onDragEnd` `copyWith` |
-| `BitmapDescriptor` | `defaultMarker` `defaultMarkerWithHue(hue)` 與色相常數；另有 `fromUrl(url, width:, height:)`、`bytes(png)`（例如 `rootBundle.load` 讀出的圖）、`circle(radius:, color:)` |
+| `BitmapDescriptor` | `defaultMarker` `defaultMarkerWithHue(hue)` 與色相常數；另有 `fromUrl(url, width:, height:)`、`bytes(png)`（例如 `rootBundle.load` 讀出的圖）、`circle(radius:, color:)`、`preset(MarkerPreset.food, shape: MarkerShape.bubble, color:, label:, selected:, scale:)` |
 | `Polyline` `Polygon` `Circle` | 與 google_maps_flutter 相同的欄位（`points` `holes` `color` `width` `fillColor` `strokeColor` `strokeWidth` `radius` `patterns`（有就畫虛線）`onTap`） |
 | `CameraUpdate` | `newCameraPosition` `newLatLng` `newLatLngZoom` `newLatLngBounds` `zoomIn` `zoomOut` `zoomBy` `zoomTo` |
-| `GoogleMapController` | `animateCamera` `moveCamera` `getVisibleRegion` `getZoomLevel` `getScreenCoordinate` `getLatLng` `showMarkerInfoWindow` `hideMarkerInfoWindow` `isMarkerInfoWindowShown` `setMapStyle`（只接受 `'dark'`／其他＝淺色） |
-| 台灣通額外 | `route(origin:, destination:, waypoints:, travelMode:)` → `List<TaiwantongRoute>`（點、距離、時間、步驟）；`geocode(address:)`／`geocode(location:)` → `List<TaiwantongPlace>`；`setMyLocation(latLng, accuracyMeters:)`；`setTrafficEnabled`；`setTheme` |
+| `GoogleMapController` | `animateCamera` `moveCamera` `getVisibleRegion` `getZoomLevel` `getScreenCoordinate` `getLatLng` `showMarkerInfoWindow` `hideMarkerInfoWindow` `isMarkerInfoWindowShown` `setMapStyle`（樣式名稱；不認得的＝`auto`） |
+| 台灣通額外 | `route(origin:, destination:, waypoints:, travelMode:)` → `List<TaiwantongRoute>`（點、距離、時間、步驟；大眾運輸另有路線名、起訖站、時間、顏色）；`plan(origin:, destination:, modes:)` → `List<TaiwantongPlan>`（比較各種方式）；`showRoute(...)` 直接畫在地圖上、`clearRoute()`；`setStyle`；`geocode(address:)`／`geocode(location:)` → `List<TaiwantongPlace>`；`setMyLocation(latLng, accuracyMeters:)`；`setTrafficEnabled`；`setTheme` |
 
 **目前位置**：google_maps_flutter 的 `myLocationEnabled` 會自己要定位權限；台灣通地圖在 WebView 裡不要權限，請用 App 自己的定位（例如 `geolocator` 套件）取得位置後呼叫 `controller.setMyLocation(LatLng(...), accuracyMeters: ...)`，地圖會畫藍點與精度圈。
 
@@ -133,11 +175,13 @@ class _MapPageState extends State<MapPage> {
 
 `TaiwantongMap` 用 WebView 載入 `{serverUrl}/sdk/v1/embed.html`（JavaScript SDK 全螢幕）。
 
-- App → 地圖：`window.twBridge.handle('{"id":1,"method":"setMarkers","args":{...}}')`。方法：`init` `setMarkers` `setPolylines` `setPolygons` `setCircles`（依 id 增刪改）`moveCamera` `animateCamera` `getVisibleRegion` `getZoomLevel` `getCameraPosition` `getScreenCoordinate` `getLatLng` `showInfoWindow` `hideInfoWindow` `isInfoWindowShown` `setTheme` `setTrafficEnabled` `setMyLocation` `route` `geocode`。有 `id` 的會回 `{ event: 'response', id, result | error }`。
-- 地圖 → App：JavaScript 通道 `TaiwantongChannel` 送 JSON：`ready` `tap` `longPress` `cameraMoveStarted` `cameraMove`（每 100 毫秒最多一次）`cameraIdle` `markerTap` `infoWindowTap` `markerDragEnd` `polylineTap` `polygonTap` `circleTap` `response`。
+- App → 地圖：`window.twBridge.handle('{"id":1,"method":"setMarkers","args":{...}}')`。方法：`init` `setMarkers` `setPolylines` `setPolygons` `setCircles`（依 id 增刪改）`moveCamera` `animateCamera` `getVisibleRegion` `getZoomLevel` `getCameraPosition` `getScreenCoordinate` `getLatLng` `showInfoWindow` `hideInfoWindow` `isInfoWindowShown` `setTheme` `setTrafficEnabled` `setMyLocation` `setMapStyle` `route` `plan` `showRoute` `clearRoute` `geocode`。有 `id` 的會回 `{ event: 'response', id, result | error }`。
+- 地圖 → App：JavaScript 通道 `TaiwantongChannel` 送 JSON：`ready` `tap` `longPress` `cameraMoveStarted` `cameraMove`（每 100 毫秒最多一次）`cameraIdle` `markerTap` `infoWindowTap` `markerDragEnd` `polylineTap` `polygonTap` `circleTap` `routeSelected` `response`。
 - 地圖頁 ready 之前的指令會排隊；頁面重新載入時重新排隊；請求 30 秒沒回應會逾時。
 
 原生 Android（Kotlin）或 iOS（Swift）App 也可以用同樣的方式：WebView 載入 `embed.html`、註冊名為 `TaiwantongChannel` 的 JavaScript 介面、用 `evaluateJavascript` 呼叫 `window.twBridge.handle(...)`。
+
+**升級注意**：`TravelMode` 多了 `heavyMotorcycle` 和 `waiting`；程式裡若有列舉所有值的 `switch`，要補上這兩個。
 
 ### 2.5 測試
 

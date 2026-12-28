@@ -11,14 +11,14 @@ import { State } from './state.js';
 import { svg } from './dom.js';
 import { lonLatToWorld, isGeo } from './geo.js';
 import { esc } from './util.js';
+import { mapLook } from './map-look.js';
 import { scheduleRender, worldToScreen, labelBBox, placeLabels } from './render-core.js';
 
 const BLD_ZMIN = 15, BLD_ZMAX = 18, BLD_CACHE = 400, BLD_PAR = 4, BLD_SHOW_DZ = 16, BLD_LABEL_DZ = 18;
 const bldS = { tiles: new Map(), inflight: new Set(), queue: [], fail: 0 };
-// v1.12 深色模式的建築配色（淺色、深色各一組；推估高度的仍是虛線半透明）
-const bldDark = () => typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme === 'dark';
-const bldPal = () => bldDark() ? { fill: '#2b303b', line: '#3a404c', estFill: '#262a33', estLine: '#343a45', wall: '#4a4f5a', wallLine: '#5f6470', roof: '#5b616d', estWall: '#3a3f49', estLine3: '#4a505b', estRoof: '#454b56', label: '#c4c9d0', halo: '#151922' }
-  : { fill: '#e4ddd2', line: '#cfc6b8', estFill: '#ece7df', estLine: '#d6cfc4', wall: '#a8a29e', wallLine: '#78716c', roof: '#e7e5e4', estWall: '#cbd5e1', estLine3: '#94a3b8', estRoof: '#f1f5f9', label: '#57534e', halo: '#fff' };
+// 建築配色跟著地圖樣式（map-styles.js 的 bld、bld3d）；推估高度的仍是虛線半透明
+const bldPal = () => { const s = mapLook(), [fill, line, estFill, estLine] = s.bld, [wall, wallLine, roof, estWall] = s.bld3d;
+  return { fill, line, estFill, estLine, wall, wallLine, roof: s.dark ? wallLine : roof, estWall, estLine3: s.dark ? wall : s.arrow, estRoof: s.dark ? line : s.halo, label: s.roadLabel, halo: s.halo }; };
 const bldOn = () => !!(State.osm && State.osm.avail && State.osm.on && State.osm.info && State.osm.info.buildings && State.osm.info.buildings.available);
 const bldLon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z), bldLat2y = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
 function bldFetch(z, x, y) {

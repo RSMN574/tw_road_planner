@@ -1,6 +1,8 @@
 // poi.js — 店家地點搜尋（v1.13）：搜尋下拉的「地點」區、類別快捷鈕、結果清單（底部面板）、地圖編號標記（縮小時合併）、詳細卡（設為目的地／起點）
 // 資料：伺服器 /api/v1/poi/*（OpenStreetMap，ODbL）。沒有評分、評論；營業時間只有部分地點有，判斷不了就顯示原文。
 // 打包會合併模組：頂層名稱一律加 po 前綴。不用 import 別名。
+import { lookMarker } from './map-look.js';
+import { MARKER_PRESETS } from './map-markers.js';
 import { State, Hooks } from './state.js';
 import { svg } from './dom.js';
 import { esc, fmtDist } from './util.js';
@@ -142,22 +144,24 @@ function poPanTo(r) {
 }
 
 // ---------- 地圖標記（Hooks.drawExtra 的後半段）----------
-const PO_CELL = 34;
+const PO_NEAR = 38;   // 螢幕上比這更近的標記合併成一個圓點（像素）
 function poDraw() {
   if (!svg || !poS.list.length || (State.nav && State.nav.engine)) return;
   const pts = poS.list.map((r, i) => { const [x, y] = worldToScreen(...lonLatToWorld(r.lon, r.lat)); return { i, x, y }; });
-  const cells = new Map(), solo = [];
-  for (const p of pts) { if (p.i === poS.sel) { solo.push(p); continue; } const k = Math.floor(p.x / PO_CELL) + ',' + Math.floor(p.y / PO_CELL), c = cells.get(k); if (c) c.push(p); else cells.set(k, [p]); }
+  const groups = [], solo = [];
+  for (const p of pts) { if (p.i === poS.sel) { solo.push(p); continue; } const c = groups.find(g => Math.hypot(g[0].x - p.x, g[0].y - p.y) < PO_NEAR); if (c) c.push(p); else groups.push([p]); }
   let h = '<g id="poMarks">';
-  for (const c of cells.values()) {
+  for (const c of groups) {
     if (c.length === 1) { solo.unshift(c[0]); continue; }
-    const x = c.reduce((s, p) => s + p.x, 0) / c.length, y = c.reduce((s, p) => s + p.y, 0) / c.length;
-    h += `<g class="po-cl" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="15" class="po-cl-c"/><text y="5" text-anchor="middle">${c.length}</text><title>${c.length} 個地點（點一下放大）</title></g>`;
+    const ic = poS.list[c[0].i].icon, col = (c.every(p => poS.list[p.i].icon === ic) && MARKER_PRESETS[ic] || MARKER_PRESETS.pin)[0];   // 同一類用那一類的顏色
+    const { x, y } = c[0];   // 放在第一個地點上：圓點之間一定隔開，平移地圖時也不會重新分組
+    h += `<g class="po-cl" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="19" fill="${col}" fill-opacity=".28"/><circle r="14.5" class="po-cl-c" fill="${col}"/><text y="5" text-anchor="middle">${c.length}</text><title>${c.length} 個地點（點一下放大）</title></g>`;
   }
   for (const p of solo) {
     const r = poS.list[p.i], s = p.i === poS.sel;
-    h += `<g class="po-mk${s ? ' sel' : ''}" data-i="${p.i}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><path d="M0 0c-${s ? 6 : 4.5} -${s ? 9 : 7} -${s ? 13 : 10} -${s ? 14 : 11} -${s ? 13 : 10} -${s ? 22 : 17}a${s ? 13 : 10} ${s ? 13 : 10} 0 1 1 ${s ? 26 : 20} 0c0 ${s ? 8 : 6} -${s ? 7 : 5.5} ${s ? 13 : 10} -${s ? 13 : 10} ${s ? 22 : 17}z" class="po-pin"/>` +
-      `<text y="${s ? -18 : -14}" text-anchor="middle">${p.i + 1}</text>${s ? `<text class="po-lbl" y="14" text-anchor="middle">${esc(poName(r).slice(0, 16))}</text>` : ''}<title>${esc(poName(r))}</title></g>`;
+    const m = lookMarker(r.icon, { selected: s, scale: s ? 1 : 0.86 });
+    h += `<g class="po-mk${s ? ' sel' : ''}" data-i="${p.i}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})">${m.svg}` +
+      `<g transform="translate(${(m.box[2] - 4).toFixed(1)} ${(m.box[1] + 6).toFixed(1)})"><circle r="8.5" class="po-no"/><text y="3.6" text-anchor="middle">${p.i + 1}</text></g>${s ? `<text class="po-lbl" y="14" text-anchor="middle">${esc(poName(r).slice(0, 16))}</text>` : ''}<title>${esc(poName(r))}</title></g>`;
   }
   svg.insertAdjacentHTML('beforeend', h + '</g>');
 }

@@ -1,4 +1,4 @@
-/*! 台灣通地圖 JavaScript SDK v1.0（taiwantong.maps）— 語法與 Google Maps JavaScript API 相同的常用子集
+/*! 台灣通地圖 JavaScript SDK v1.1（taiwantong.maps）— 語法與 Google Maps JavaScript API 相同的常用子集
  *  <script src="https://你的伺服器/sdk/v1/maps.js"></script>
  *  const map = new taiwantong.maps.Map(document.getElementById('map'), { center: { lat: 25.0478, lng: 121.517 }, zoom: 15 });
  *  new taiwantong.maps.Marker({ position: { lat: 25.0478, lng: 121.517 }, map, title: '台北車站' });
@@ -81,13 +81,133 @@
   };
 
   // ---------- 樣式 ----------
-  const ROAD = { motorway: ['#F59E0B', 3.2], trunk: ['#FB923C', 2.8], primary: ['#FCD34D', 2.4], secondary: ['#FDE68A', 2.0], tertiary: ['#FFFFFF', 1.8], motorway_link: ['#F59E0B', 1.6], trunk_link: ['#FB923C', 1.5], primary_link: ['#FCD34D', 1.4], secondary_link: ['#FDE68A', 1.3], tertiary_link: ['#FFFFFF', 1.2], unclassified: ['#FFFFFF', 1.4], residential: ['#FFFFFF', 1.3], road: ['#FFFFFF', 1.2], living_street: ['#F1F5F9', 1.2], busway: ['#BFDBFE', 1.2], service: ['#FFFFFF', 0.9], track: ['#D6B38A', 0.9], pedestrian: ['#E2E8F0', 1.0], footway: ['#F0A0A0', 0.7], path: ['#C8B9A6', 0.7], cycleway: ['#93C5FD', 0.8], steps: ['#E09090', 0.8], ferry: ['#60A5FA', 1.0] };
-  const ROAD_DARK = { motorway: '#C98A2B', trunk: '#B9772F', primary: '#8F7A3A', secondary: '#6F6A48', tertiary: '#4A5263', unclassified: '#424A59', residential: '#3D4452', service: '#343A46', footway: '#7A4A4A', cycleway: '#3A5F8F', ferry: '#3B7FA3' };
-  const ORDER = ['path', 'footway', 'steps', 'cycleway', 'track', 'service', 'pedestrian', 'living_street', 'road', 'residential', 'unclassified', 'busway', 'tertiary_link', 'secondary_link', 'primary_link', 'trunk_link', 'motorway_link', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway', 'ferry'];
-  const THEME = {
-    light: { bg: '#F2EFE9', sea: '#AAD3DF', land: '#F2EFE9', water: '#AAD3DF', river: '#8CC4D6', green: ['#D5EDC4', '#CDEBB8', '#ADD19E', '#D5EDC4', '#EEF0D5', '#D1E0C3', '#F5E9C6', '#C9E1D6', '#C3E6B1', '#B9DBA6'], casing: '#CBD5E1', rail: '#8A8A8A', railDash: '#FFFFFF', subway: '#7B5BA6', admin4: '#9C7FB8', admin7: '#B9A6CC', label: '#333333', road: '#555555', station: '#1A5FB4', landmark: '#6B4E16', halo: '#FFFFFF' },
-    dark: { bg: '#1B1E24', sea: '#0F2B3A', land: '#1B1E24', water: '#123448', river: '#1D4A63', green: ['#20321F', '#1E3322', '#1A2E1F', '#20321F', '#252A1E', '#212C22', '#2E2A1E', '#1C2E2A', '#1F3420', '#1A2F1E'], casing: '#232833', rail: '#6C717A', railDash: '#2A2F38', subway: '#9C7CD0', admin4: '#7E6A99', admin7: '#5C5070', label: '#E3E6EA', road: '#C4C9D0', station: '#8AB4F8', landmark: '#D9B97A', halo: '#151922' }
+  /* @gen:map-styles（tools/gen-map-styles.mjs 產生，請改 js/map-styles.js、js/map-markers.js） */
+  const msRoads = (big, trunk, pri, sec, ter, minor, o = {}) => ({
+    motorway: big, motorway_link: big, trunk, trunk_link: trunk, primary: pri, primary_link: pri, secondary: sec, secondary_link: sec, tertiary: ter, tertiary_link: ter,
+    unclassified: minor, residential: minor, road: minor, service: minor, escape: minor, living_street: minor, busway: '#BFDBFE', track: '#D6B38A', pedestrian: '#E2E8F0', footway: '#FCA5A5', path: '#A8A29E', steps: '#F87171',
+    cycleway: '#60A5FA', bridleway: '#A8A29E', corridor: '#CBD5E1', ferry: '#38BDF8', pier_link: '#94A3B8', default: minor, ...o });
+  const msDarkMinor = (a, b, c, water) => ({ busway: a, service: b, living_street: b, pedestrian: b, corridor: a, pier_link: a, footway: c, path: c, steps: c, bridleway: c, track: c, cycleway: a, ferry: water });
+  const MAP_STYLES = {
+    standard: { label: '標準', dark: false, sea: '#AAD3DF', land: '#F2EFE9', water: '#AAD3DF', river: '#8CC4D6', green: ['#D5EDC4', '#CDEBB8', '#ADD19E', '#D5EDC4', '#EEF0D5', '#D1E0C3', '#F5E9C6', '#C9E1D6', '#C3E6B1', '#B9DBA6'],
+      rail: '#8A8A8A', railDash: '#FFFFFF', subway: '#7B5BA6', admin4: '#9C7FB8', admin7: '#B9A6CC', place: ['#333333', '#222222', '#333333', '#444444', '#555555', '#666666', '#777777'], station: '#1A5FB4', landmark: '#6B4E16', halo: '#FFFFFF',
+      casing: '#CBD5E1', arrow: '#64748B', roadLabel: '#475569', building: '#DAD2C5', bld: ['#E4DDD2', '#CFC6B8', '#ECE7DF', '#D6CFC4'], bld3d: ['#A8A29E', '#78716C', '#E7E5E4', '#CBD5E1'],
+      roads: msRoads('#F59E0B', '#FB923C', '#FCD34D', '#FDE68A', '#FFFFFF', '#FFFFFF', { living_street: '#F1F5F9' }) },
+    clean: { label: '簡約', dark: false, sea: '#D3DEE6', land: '#F7F8F9', water: '#D3DEE6', river: '#BFCFDA', green: ['#EAF0E8', '#E6EEE3', '#DFEADB', '#EAF0E8', '#F1F3EC', '#E9EDE6', '#F3F0E6', '#E5EDEA', '#E4EDE0', '#E0EADB'],
+      rail: '#B4BAC2', railDash: '#FFFFFF', subway: '#A79BC0', admin4: '#B8BFC8', admin7: '#D0D5DB', place: ['#4B5563', '#374151', '#4B5563', '#5B6472', '#6B7280', '#6B7280', '#6B7280'], station: '#4B6A92', landmark: '#6B7280', halo: '#FFFFFF',
+      casing: '#DDE2E8', arrow: '#8A94A3', roadLabel: '#5B6472', building: '#E6E8EB', bld: ['#ECEEF1', '#DCE0E5', '#F2F4F6', '#DDE1E6'], bld3d: ['#D3D8DE', '#B4BBC5', '#F0F2F4', '#DDE2E8'],
+      roads: msRoads('#C9D1DC', '#D3DAE3', '#DDE3EA', '#E5E9EF', '#FFFFFF', '#FFFFFF', { busway: '#DCE6F3', track: '#DAD3C8', pedestrian: '#ECEFF3', footway: '#D9C9C9', path: '#CFCBC5', steps: '#D3B5B5', cycleway: '#AEC6E4', bridleway: '#CFCBC5', ferry: '#9CC3DA' }) },
+    outdoor: { label: '戶外', dark: false, sea: '#8FC7DE', land: '#F3F1E4', water: '#8FC7DE', river: '#4FA3C4', green: ['#C2E2A8', '#B5DB99', '#8FC57F', '#BFE0A3', '#E3EBBE', '#BAD4A4', '#F0DFAE', '#ABD3C1', '#A6D690', '#98CB82'],
+      rail: '#7A746A', railDash: '#FFFFFF', subway: '#7B5BA6', admin4: '#A0703C', admin7: '#C3A27C', place: ['#2F3A22', '#25301A', '#2F3A22', '#3F4A31', '#4F5A40', '#5B6549', '#667054'], station: '#1F5F8F', landmark: '#7A4A12', halo: '#FBFAF2',
+      casing: '#C9C2A8', arrow: '#6B6A55', roadLabel: '#4A4A38', building: '#DCCFB4', bld: ['#E5DAC3', '#CBBD9E', '#EEE6D3', '#D5C9AE'], bld3d: ['#B5A88B', '#85795F', '#EBE3D0', '#CFC4A9'],
+      roads: msRoads('#E8903A', '#EFA65A', '#F6CF7A', '#FAE3A6', '#FFFFFF', '#FFFDF5', { track: '#B07A3E', footway: '#D9534F', path: '#A4552B', steps: '#C0392B', cycleway: '#2F7ED8', bridleway: '#8A6A3A' }) },
+    vivid: { label: '鮮明', dark: false, sea: '#7EC8F2', land: '#FFFFFF', water: '#7EC8F2', river: '#3FA7E0', green: ['#BDEBA6', '#B0E695', '#8ED97B', '#BDEBA6', '#E4F2B8', '#C2E6AC', '#FFEBA8', '#AEE3CF', '#A4E088', '#94D679'],
+      rail: '#5B6472', railDash: '#FFFFFF', subway: '#8A3FC2', admin4: '#8A4FC0', admin7: '#B08AD8', place: ['#111827', '#0B1220', '#111827', '#1F2937', '#374151', '#374151', '#4B5563'], station: '#0B57D0', landmark: '#8A4B00', halo: '#FFFFFF',
+      casing: '#94A3B8', arrow: '#334155', roadLabel: '#1F2937', building: '#D5DAE3', bld: ['#E1E6EE', '#BCC5D3', '#EEF1F6', '#C6CFDB'], bld3d: ['#A9B4C4', '#6F7C90', '#E7ECF3', '#C2CBD8'],
+      roads: msRoads('#F4511E', '#FB8C00', '#FFC107', '#FFE46B', '#F8FAFC', '#F1F4F8', { footway: '#F48A8A', path: '#9C8F82', cycleway: '#1E88E5', ferry: '#0288D1' }) },
+    retro: { label: '復古', dark: false, sea: '#B7CFC4', land: '#F1E4C8', water: '#B7CFC4', river: '#8FB3A6', green: ['#D3D3A0', '#CCCE96', '#B3BD82', '#D3D3A0', '#E5DBAE', '#C9CBA0', '#EBD49C', '#BFCDB0', '#C5CA8C', '#BAC181'],
+      rail: '#7D6A55', railDash: '#F6ECD6', subway: '#8A5A78', admin4: '#9A6B52', admin7: '#BF9C80', place: ['#4A3423', '#3E2A1B', '#4A3423', '#5A4330', '#6A513B', '#705640', '#785D46'], station: '#34597A', landmark: '#83401F', halo: '#F8EFDB',
+      casing: '#C8B088', arrow: '#7D6A55', roadLabel: '#5A4330', building: '#DDC9A2', bld: ['#E4D3B0', '#C9B185', '#ECDFC2', '#D3BE96'], bld3d: ['#B79F75', '#86704D', '#E8DABA', '#CDB88F'],
+      roads: msRoads('#C8683C', '#D58A50', '#E2AF68', '#ECCB8E', '#FBF4E2', '#FBF4E2', { busway: '#B9C8C6', track: '#A9835A', pedestrian: '#E9DCC0', footway: '#C98872', path: '#A08A6C', steps: '#B9694F', cycleway: '#6E95A8', bridleway: '#A08A6C', corridor: '#D8C8A8', ferry: '#6F9C95', pier_link: '#A79A80' }) },
+    dark: { label: '深色', dark: true, sea: '#0F2B3A', land: '#1B1E24', water: '#123448', river: '#1D4A63', green: ['#20321F', '#1E3322', '#1A2E1F', '#20321F', '#252A1E', '#212C22', '#2E2A1E', '#1C2E2A', '#1F3420', '#1A2F1E'],
+      rail: '#6C717A', railDash: '#2A2F38', subway: '#9C7CD0', admin4: '#7E6A99', admin7: '#5C5070', place: ['#E3E6EA', '#E8EAED', '#D6D9DE', '#C4C9D0', '#AEB4BC', '#9AA0A6', '#8A9097'], station: '#8AB4F8', landmark: '#D9B97A', halo: '#151922',
+      casing: '#232833', arrow: '#9AA0A6', roadLabel: '#C4C9D0', building: '#2E343F', bld: ['#2B303B', '#3A404C', '#262A33', '#343A45'], bld3d: ['#4A4F5A', '#5F6470', '#3A3F49', '#2F343D'],
+      roads: { motorway: '#C98A2B', trunk: '#B9772F', primary: '#8F7A3A', secondary: '#6F6A48', tertiary: '#4A5263', motorway_link: '#A8752B', trunk_link: '#9A6630', primary_link: '#7A6A36', secondary_link: '#5F5C44', tertiary_link: '#434B5A', unclassified: '#424A59', residential: '#3D4452', road: '#3D4452',
+        living_street: '#363C48', busway: '#2F4A6E', service: '#343A46', track: '#5B4A36', escape: '#3D4452', pedestrian: '#3A404C', footway: '#7A4A4A', path: '#5A5550', steps: '#8A4646', cycleway: '#3A5F8F', bridleway: '#5A5550', corridor: '#444A55', ferry: '#3B7FA3', pier_link: '#4A5260', default: '#3D4452' } },
+    midnight: { label: '午夜藍', dark: true, sea: '#071426', land: '#0F2038', water: '#0A1A30', river: '#1B4468', green: ['#12302F', '#133332', '#0F2D2E', '#12302F', '#1A2F33', '#143034', '#242F33', '#11313A', '#12342F', '#102F2C'],
+      rail: '#5F7899', railDash: '#13263F', subway: '#8F86E8', admin4: '#6C78B8', admin7: '#44537F', place: ['#DCE8F8', '#E6F0FC', '#D0DFF2', '#B9CCE4', '#A2B8D4', '#93AAC8', '#869EBD'], station: '#7CC4FF', landmark: '#E2C48A', halo: '#0A182B',
+      casing: '#0A182B', arrow: '#93AAC8', roadLabel: '#B9CCE4', building: '#1B3352', bld: ['#182E4B', '#28456B', '#152842', '#213B5D'], bld3d: ['#2C4A72', '#3E608D', '#213A5B', '#182E4B'],
+      roads: msRoads('#3E8ED0', '#377FB9', '#326C9C', '#2D5C85', '#294E70', '#22415F', msDarkMinor('#2B5680', '#1D3853', '#3A5270', '#2F6E9C')) },
+    contrast: { label: '高對比', dark: true, sea: '#001B3D', land: '#000000', water: '#00224D', river: '#2F7FD0', green: ['#06240A', '#06280B', '#052108', '#06240A', '#12200A', '#0A220D', '#231D05', '#05231C', '#07290B', '#052508'],
+      rail: '#BDBDBD', railDash: '#000000', subway: '#D29BFF', admin4: '#E08BFF', admin7: '#9A6BB5', place: ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#F1F1F1', '#E4E4E4', '#D9D9D9'], station: '#7FD0FF', landmark: '#FFD36B', halo: '#000000',
+      casing: '#000000', arrow: '#FFFFFF', roadLabel: '#FFFFFF', building: '#262626', bld: ['#1F1F1F', '#4D4D4D', '#171717', '#333333'], bld3d: ['#3A3A3A', '#6B6B6B', '#2B2B2B', '#1F1F1F'],
+      roads: msRoads('#FF9100', '#FFB300', '#FFE000', '#D9CF6A', '#A8A8A8', '#7C7C7C', msDarkMinor('#4FA0FF', '#5E5E5E', '#B06A6A', '#33B5FF')) }
   };
+  const MAP_STYLE_NAMES = Object.keys(MAP_STYLES);
+  function mapStyleOf(name, dark = false) { return (name && Object.prototype.hasOwnProperty.call(MAP_STYLES, name) && MAP_STYLES[name]) || (dark ? MAP_STYLES.dark : MAP_STYLES.standard); }
+  const MARKER_PRESETS = {
+    pin: ['#D93025', '地點', null], from: ['#16803C', '起點'], to: ['#D32F2F', '終點', 'flag'], via: ['#7B4FC9', '途經點', 'more'], home: ['#1558C8', '家'], work: ['#5B4BB7', '公司'], star: ['#B26A00', '收藏'],
+    food: ['#D4570A', '餐飲'], cafe: ['#8A5A35', '咖啡'], store: ['#0F7F8C', '商店'], cart: ['#0B7A6B', '賣場'], fuel: ['#B4540A', '加油站'], charge: ['#1B8043', '充電站'], parking: ['#1967D2', '停車場'], bank: ['#4A5A70', '銀行'],
+    health: ['#C5283D', '醫療'], pill: ['#B3337A', '藥局'], bed: ['#7A4BB5', '住宿'], camera: ['#A34700', '景點'], park: ['#2E7D32', '公園'], school: ['#6D4C41', '學校'], temple: ['#A63A1E', '廟宇'], toilet: ['#3F6C8A', '廁所'],
+    bus: ['#16803C', '公車'], metro: ['#1A5FB4', '捷運'], train: ['#34495E', '火車'], transit: ['#1A5FB4', '車站'], bike: ['#8A6D00', '自行車'], car: ['#1967D2', '汽車'], moto: ['#0F7F8C', '機車'], heavy: ['#8A2BB0', '重機'], warn: ['#B26A00', '注意']
+  };
+  const markerGlyphName = k => (MARKER_PRESETS[k] ? (MARKER_PRESETS[k][2] === undefined ? k : MARKER_PRESETS[k][2]) : null);
+  const MARKER_SHAPES = { pin: '水滴', bubble: '圓角方塊', pushpin: '圖釘', circle: '圓形', square: '方形', flag: '旗子', dot: '圓點', pill: '文字膠囊' };
+  const mkEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mkTextW = s => [...String(s)].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e7f ? 13 : 7.6), 0);
+  const MK_SHAPE = {
+    pin: { d: 'M0 0C-3-6.5-15-15-15-27a15 15 0 1 1 30 0C15-15 3-6.5 0 0z', c: [0, -27], g: 17, box: [-17, -44, 17, 3], hi: 'M-11.5-29a11.5 11.5 0 0 1 9-9.4' },
+    bubble: { d: 'M0 0l-5.5-7H-10a6 6 0 0 1-6-6v-19a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H5.5z', c: [0, -22.5], g: 19, box: [-18, -40, 18, 3], hi: 'M-12.5-29v-2.5a3.2 3.2 0 0 1 3.2-3.2H-4' },
+    pushpin: { d: 'M14-30a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, -30], g: 16, box: [-16, -46, 16, 4], hi: 'M-10.5-31.5a10.6 10.6 0 0 1 8-8.8', stem: true },
+    circle: { d: 'M14 0a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, 0], g: 16, box: [-16, -16, 16, 16], hi: 'M-10.5-1.5a10.6 10.6 0 0 1 8-8.8' },
+    square: { d: 'M-8-14H8a6 6 0 0 1 6 6V8a6 6 0 0 1-6 6H-8a6 6 0 0 1-6-6V-8a6 6 0 0 1 6-6z', c: [0, 0], g: 17, box: [-16, -16, 16, 16], hi: 'M-10.6-5v-2.4a3.2 3.2 0 0 1 3.2-3.2H-3' },
+    flag: { d: 'M0-42H27l-5 9.5 5 9.5H0z', c: [11.5, -32.5], g: 14, box: [-5, -45, 30, 4], pole: true },
+    dot: { d: 'M7 0a7 7 0 1 1-14 0a7 7 0 1 1 14 0z', c: [0, 0], g: 0, box: [-10, -10, 10, 10] }
+  };
+  function markerSvg(o = {}) {
+    const preset = Object.prototype.hasOwnProperty.call(MARKER_PRESETS, o.preset) ? o.preset : 'pin', color = mkEsc(o.color || MARKER_PRESETS[preset][0]), ink = mkEsc(o.glyphColor || '#FFFFFF'), k = (+o.scale || 1) * (o.selected ? 1.22 : 1), label = o.label == null ? '' : String(o.label);
+    let S, h = '';
+    if (o.shape === 'pill') { const w = Math.max(30, mkTextW(label || MARKER_PRESETS[preset][1]) + (o.glyph ? 34 : 20)) / 2; S = { d: `M0 0l-5-6.5H${-w + 12}a12 12 0 0 1 0-24H${w - 12}a12 12 0 0 1 0 24H5z`, box: [-w - 2, -33, w + 2, 3], w }; }
+    else S = MK_SHAPE[o.shape] || MK_SHAPE.pin;
+    const flat = o.shape === 'circle' || o.shape === 'square' || o.shape === 'dot';
+    if (!flat) h += '<ellipse cx="0" cy="0" rx="6.5" ry="2.4" fill="#000" fill-opacity=".22"/>';
+    if (S.stem) h += `<path d="M0 0V-17" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M0 0V-17" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`;
+    if (S.pole) h += '<path d="M0 0V-42" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M0 0V-42" stroke="#334155" stroke-width="3" stroke-linecap="round"/>';
+    if (o.selected) h += `<path d="${S.d}" fill="none" stroke="${color}" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/>`;
+    h += `<path class="mk-body" d="${S.d}" fill="${color}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
+    if (S.hi) h += `<path d="${S.hi}" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="2" stroke-linecap="round"/>`;
+    if (o.shape === 'pill') {
+      const tx = o.glyph ? 8 : 0; h += `<text x="${tx}" y="-13.8" text-anchor="middle" font-size="13" font-weight="700" fill="${mkEsc(o.labelColor || ink)}">${mkEsc(label || MARKER_PRESETS[preset][1])}</text>`;
+      if (o.glyph) h += mkGlyph(o.glyph, -S.w + 14, -18.5, 14, ink);
+    } else if (label && S.g) h += `<text x="${S.c[0]}" y="${S.c[1] + (label.length > 2 ? 3.8 : 5)}" text-anchor="middle" font-size="${label.length > 2 ? 11 : 14}" font-weight="700" fill="${mkEsc(o.labelColor || ink)}">${mkEsc(label)}</text>`;
+    else if (o.glyph && S.g) h += mkGlyph(o.glyph, S.c[0], S.c[1], S.g, ink);
+    else if (S.g) h += `<circle cx="${S.c[0]}" cy="${S.c[1]}" r="5" fill="${ink}" fill-opacity=".92"/>`;
+    return { svg: k === 1 ? h : `<g transform="scale(${k.toFixed(3)})">${h}</g>`, box: S.box.map(v => v * k), anchorTop: -S.box[1] * k };
+  }
+  function mkGlyph(d, cx, cy, size, ink) { const s = size / 24; return `<path d="${mkEsc(d)}" transform="translate(${(cx - size / 2).toFixed(2)} ${(cy - size / 2).toFixed(2)}) scale(${s.toFixed(3)})" fill="none" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`; }
+  function markerHtml(o) {
+    const m = markerSvg(o), [l, t, r, b] = m.box, w = Math.ceil(r - l), h = Math.ceil(b - t);
+    return { html: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${l} ${t} ${w} ${h}" font-family="system-ui,sans-serif">${m.svg}</svg>`, w, h, ax: -l, ay: -t, anchorTop: m.anchorTop };
+  }
+  const MARKER_GLYPHS = { from: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z',
+    flag: 'M6 21V4M6 4h11l-2 4 2 4H6',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    home: 'M4 11 12 4l8 7M6 10v10h12V10M10 20v-5h4v5',
+    work: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+    star: 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z',
+    food: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 0-3 2.5-3 6h3v12M16 3v18',
+    cafe: 'M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3',
+    store: 'M4 9l1.5-5h13L20 9M4 9h16M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5 11v9h14v-9M10 20v-5h4v5',
+    cart: 'M3 4h2l2.4 11h10.2L20 7H6.2M9 20a1 1 0 1 0 0-.01M17 20a1 1 0 1 0 0-.01',
+    fuel: 'M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M5 10h10M15 8l3 3v6a1.5 1.5 0 0 0 3 0V9l-3-3',
+    charge: 'M13 2 5 13.5h6L10 22l9-12h-6.5z',
+    parking: 'M5 3h14v18H5zM10 17V7h3a3 3 0 0 1 0 6h-3',
+    bank: 'M3 9l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18',
+    health: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v8M8 12h8',
+    pill: 'M9.5 4.5a4.2 4.2 0 0 1 6 6l-5 5a4.2 4.2 0 0 1-6-6l5-5zM7 7l6 6',
+    bed: 'M3 19V6M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11.5a1.5 1.5 0 1 0 0-.01',
+    camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+    park: 'M12 21v-6M12 3 6 12h3l-3 4h12l-3-4h3l-6-9z',
+    school: 'M2 9l10-5 10 5-10 5L2 9zM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6',
+    temple: 'M3 8h18L12 3 3 8zM5 8v2h14V8M7 10v9M17 10v9M3 21h18M10 21v-5h4v5',
+    toilet: 'M7 5a1.5 1.5 0 1 0 0-.01M17 5a1.5 1.5 0 1 0 0-.01M5 21v-6H4l1.5-6h3L10 15H9v6M15 21V9h4v6h-1v6M12 3v18',
+    bus: 'M7 3h10a2 2 0 0 1 2 2v12H5V5a2 2 0 0 1 2-2zM5 11h14M8 17v3M16 17v3M8.5 14h.01M15.5 14h.01',
+    metro: 'M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 10h14M12 3v7M7 21l2-4M17 21l-2-4M8.5 13.5h.01M15.5 13.5h.01',
+    train: 'M12 3c4 0 6 2.5 6.5 7l.5 4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3l.5-4C6 5.5 8 3 12 3zM7 10h10M7 21l2-4M17 21l-2-4M12 13.5h.01',
+    transit: 'M7 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 11h14M8 21l2-4M16 21l-2-4M8.5 14h.01M15.5 14h.01',
+    bike: 'M5.5 17a3.5 3.5 0 1 0 0-.01M18.5 17a3.5 3.5 0 1 0 0-.01M5.5 17 9 9h6l3.5 8M9 9l3 8h-6.5M14 6h2',
+    car: 'M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2M7.5 13.5h.01M16.5 13.5h.01M5 11h14',
+    moto: 'M5 17a3 3 0 1 0 0-.01M19 17a3 3 0 1 0 0-.01M5 17l4-7h5l2 4h3M12 10l-1-3h3',
+    heavy: 'M5 16a3.5 3.5 0 1 0 0-.01M19 16a3.5 3.5 0 1 0 0-.01M5 16l3-5h4l2 2h3l2 3M8 11l1-3h4l3 3M16 8l2 0',
+    warn: 'M12 3 2.5 20h19L12 3zM12 10v4.5M12 17.2v.3' };
+  /* @end:map-styles */
+  // 道路寬度（像素；乘上縮放係數）
+  const ROAD_W = { motorway: 3.2, trunk: 2.8, primary: 2.4, secondary: 2, tertiary: 1.8, motorway_link: 1.6, trunk_link: 1.5, primary_link: 1.4, secondary_link: 1.3, tertiary_link: 1.2, unclassified: 1.4, residential: 1.3, road: 1.2, living_street: 1.2, busway: 1.2, service: 0.9, escape: 0.9, track: 0.9, pedestrian: 1, footway: 0.7, path: 0.7, cycleway: 0.8, steps: 0.8, ferry: 1 };
+  // mapStyle：樣式名稱，或 { base: 'clean', land: '#fff', roads: { motorway: '#f00' } }（以 base 為底，只改給的顏色）
+  function resolveStyle(o) {
+    const v = o.mapStyle, custom = v && typeof v === 'object', name = custom ? v.base : v && v !== 'auto' ? v : null, base = mapStyleOf(name, o.theme === 'dark' || (o.theme === 'auto' && !!global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches));
+    return custom ? { ...base, ...v, green: Array.isArray(v.green) ? base.green.map((c, i) => v.green[i] || c) : typeof v.green === 'string' ? base.green.map(() => v.green) : base.green, place: Array.isArray(v.place) ? base.place.map((c, i) => v.place[i] || c) : base.place, roads: { ...base.roads, ...v.roads } } : base;
+  }
+  const ORDER = ['path', 'footway', 'steps', 'cycleway', 'track', 'service', 'pedestrian', 'living_street', 'road', 'residential', 'unclassified', 'busway', 'tertiary_link', 'secondary_link', 'primary_link', 'trunk_link', 'motorway_link', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway', 'ferry'];
   const TRAFFIC = { 1: '#1E8E3E', 2: '#F9AB00', 3: '#D93025', '-1': '#3C4043' };
 
   // ---------- 圖磚（解碼成圖磚內 0～256 像素座標的 Path2D，畫的時候只換 transform）----------
@@ -124,6 +244,13 @@
     }
   }
 
+  // 車站：彩色圓底＋白色圖案（與網頁版相同）
+  const stationPath = {};
+  function drawStation(ctx, x, y, kind) {
+    const g = stationPath[kind] || (stationPath[kind] = new Path2D(MARKER_GLYPHS[kind])), t = ctx.getTransform();
+    ctx.beginPath(); ctx.arc(x, y, 7.6, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 6.4, 0, 7); ctx.fillStyle = MARKER_PRESETS[kind][0]; ctx.fill();
+    ctx.translate(x - 4, y - 4); ctx.scale(1 / 3, 1 / 3); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke(g); ctx.setTransform(t);
+  }
   // ---------- 地圖 ----------
   let MAP_ID = 0;
   class Map extends MVCObject {
@@ -137,7 +264,7 @@
       this._cv = document.createElement('canvas'); Object.assign(this._cv.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }); div.appendChild(this._cv);
       this._pane = document.createElement('div'); Object.assign(this._pane.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' }); div.appendChild(this._pane);
       this._float = document.createElement('div'); Object.assign(this._float.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' }); div.appendChild(this._float);
-      const at = document.createElement('div'); at.innerHTML = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a> contributors・台灣通'; Object.assign(at.style, { position: 'absolute', right: '4px', bottom: '2px', font: '10px sans-serif', color: '#555', background: 'rgba(255,255,255,.75)', padding: '1px 4px', borderRadius: '3px', pointerEvents: 'auto' }); div.appendChild(at); this._attr = at;
+      const at = document.createElement('div'); at.innerHTML = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a> contributors・台灣通'; Object.assign(at.style, { position: 'absolute', right: '4px', bottom: '2px', font: '10px sans-serif', color: '#555', background: 'rgba(255,255,255,.75)', padding: '1px 4px', borderRadius: '3px', pointerEvents: 'auto' }); div.appendChild(at); this._attr = at; if (!this._o.mapStyle && opts.mapTypeId && opts.mapTypeId !== 'roadmap') this._o.mapStyle = opts.mapTypeId; this._restyle();
       this._tiles = new TileStore(this._o.apiBase, () => this._dirty());
       this._controls(); this._gestures(); this._resize();
       if (typeof ResizeObserver !== 'undefined') { this._ro = new ResizeObserver(() => this._resize()); this._ro.observe(div); } else global.addEventListener('resize', () => this._resize());
@@ -161,7 +288,10 @@
     panToBounds(b, padding) { this.fitBounds(b, padding); }
     getBounds() { const a = this._fromPx(0, this._H), b = this._fromPx(this._W, 0); return new LatLngBounds(a, b); }
     getDiv() { return this._div; }
-    setOptions(o) { Object.assign(this._o, o || {}); if (o && o.center) this.setCenter(o.center); if (o && o.zoom != null) this.setZoom(o.zoom); if (o && 'zoomControl' in o) this._zc.style.display = o.zoomControl === false || this._o.disableDefaultUI ? 'none' : ''; this._dirty(); }
+    setOptions(o) { Object.assign(this._o, o || {}); if (o && o.center) this.setCenter(o.center); if (o && o.zoom != null) this.setZoom(o.zoom); if (o && 'zoomControl' in o) this._zc.style.display = o.zoomControl === false || this._o.disableDefaultUI ? 'none' : ''; if (o && ('mapStyle' in o || 'theme' in o)) this._restyle(); this._dirty(); }
+    setMapStyle(v) { this.setOptions({ mapStyle: v }); } getMapStyle() { return this._o.mapStyle || 'auto'; }
+    setMapTypeId(id) { this.setMapStyle(!id || id === 'roadmap' ? 'auto' : id); } getMapTypeId() { const v = this._o.mapStyle; return typeof v === 'string' && v !== 'auto' ? v : 'roadmap'; }
+    _restyle() { this._style = resolveStyle(this._o); const d = this._style.dark; if (this._attr) Object.assign(this._attr.style, { color: d ? '#D6D9DE' : '#555', background: d ? 'rgba(15,20,28,.7)' : 'rgba(255,255,255,.75)' }); event.trigger(this, 'maptypeid_changed'); }
     getMapTypeId() { return 'roadmap'; } setMapTypeId() {}
     get controls() { return this._ctl || (this._ctl = {}); }
     // 經緯度 ↔ 容器像素（overlayView 的 getProjection 也用這個）
@@ -177,8 +307,8 @@
     _dirty() { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this._draw(); }); }
     // --- 繪圖 ---
     _draw() {
-      const ctx = this._cv.getContext('2d'), P = THEME[this._o.theme === 'dark' ? 'dark' : 'light'], W = this._W, H = this._H, Z = this._z, s = 2 ** Z, d = this._dpr;
-      ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
+      const ctx = this._cv.getContext('2d'), P = this._style || (this._style = resolveStyle(this._o)), W = this._W, H = this._H, Z = this._z, s = 2 ** Z, d = this._dpr;
+      ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = P.land; ctx.fillRect(0, 0, W, H);
       const zt = Math.max(ZMIN, Math.min(18, Math.floor(Z) - 1)), n = 2 ** zt, ts = T / n * s;   // 一張 zt 圖磚在畫面上的寬度（像素）
       const tx0 = Math.floor((this._cx - W / 2 / s) / T * n), tx1 = Math.floor((this._cx + W / 2 / s) / T * n), ty0 = Math.max(0, Math.floor((this._cy - H / 2 / s) / T * n)), ty1 = Math.min(n - 1, Math.floor((this._cy + H / 2 / s) / T * n));
       const tiles = []; for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) tiles.push([x, y]);
@@ -189,7 +319,7 @@
       if (B.some(([t]) => t.hasLand)) { ctx.fillStyle = P.sea; ctx.fillRect(0, 0, W, H); }
       for (const [t, ox, oy, k] of B) { ctx.setTransform(d * k, 0, 0, d * k, d * ox, d * oy); ctx.fillStyle = P.land; ctx.fill(t.land); for (const g in t.green) { ctx.fillStyle = P.green[g] || P.green[0]; ctx.fill(t.green[g]); } ctx.fillStyle = P.water; ctx.fill(t.water); ctx.strokeStyle = P.river; lw(k, Math.max(0.8, Math.min(3, Z - 9))); ctx.stroke(t.river); ctx.setLineDash([4 / k, 3 / k]); ctx.strokeStyle = P.admin7; lw(k, 1); ctx.stroke(t.admin7); ctx.setLineDash([8 / k, 4 / k]); ctx.strokeStyle = P.admin4; lw(k, 1.8); ctx.stroke(t.admin4); ctx.setLineDash([]); }
       const zk = Math.max(0.6, Math.min(2.4, 0.55 + (Z - 10) * 0.2));
-      for (const pass of [0, 1]) for (const hw of ORDER) for (const [t, ox, oy, k] of R) { const p = t.paths[hw]; if (!p) continue; const st = ROAD[hw] || ['#FFFFFF', 1]; ctx.setTransform(d * k, 0, 0, d * k, d * ox, d * oy); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; if (pass === 0) { if (st[1] < 1) continue; ctx.strokeStyle = P.casing; lw(k, st[1] * zk + 1.4); } else { ctx.strokeStyle = this._o.theme === 'dark' ? ROAD_DARK[hw] || ROAD_DARK.residential : st[0]; lw(k, st[1] * zk); } ctx.stroke(p); }
+      for (const pass of [0, 1]) for (const hw of ORDER) for (const [t, ox, oy, k] of R) { const p = t.paths[hw]; if (!p) continue; const st = ROAD_W[hw] || 1; ctx.setTransform(d * k, 0, 0, d * k, d * ox, d * oy); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; if (pass === 0) { if (st < 1) continue; ctx.strokeStyle = P.casing; lw(k, st * zk + 1.4); } else { ctx.strokeStyle = P.roads[hw] || P.roads.default; lw(k, st * zk); } ctx.stroke(p); }
       const rw = Math.max(1.6, Math.min(4, (Z - 8) * 0.5));
       for (const [t, ox, oy, k] of B) { ctx.setTransform(d * k, 0, 0, d * k, d * ox, d * oy); ctx.strokeStyle = P.rail; lw(k, rw + 1); ctx.stroke(t.rail); ctx.setLineDash([6 / k, 6 / k]); ctx.strokeStyle = P.railDash; lw(k, rw - 0.6); ctx.stroke(t.rail); ctx.setLineDash([]); for (const kk in t.metro) { const [col, tun] = kk.split('|'); ctx.strokeStyle = col || P.subway; ctx.globalAlpha = tun === '1' ? 0.75 : 1; if (tun === '1') ctx.setLineDash([5 / k, 4 / k]); lw(k, rw); ctx.stroke(t.metro[kk]); ctx.setLineDash([]); ctx.globalAlpha = 1; } }
       ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -206,10 +336,10 @@
       for (const c of cands) {
         if (c.x < -20 || c.y < -10 || c.x > this._W + 20 || c.y > this._H + 10) continue;
         const fs = c.road ? 11 : c.l.kind === 8 ? [0, 16, 15, 13, 12, 11, 10][c.l.rank] || 10 : 11, bold = !c.road && c.l.kind === 8 && c.l.rank <= 3; ctx.font = `${bold ? '700 ' : ''}${fs}px sans-serif`;
-        const w = ctx.measureText(c.text).width + 6, ty = c.road ? c.y + 4 : c.l.kind === 8 ? c.y + 4 : c.y - 7, bb = [c.x - w / 2, ty - fs, c.x + w / 2, ty + 3];
+        const w = ctx.measureText(c.text).width + 6, ty = c.road ? c.y + 4 : c.l.kind === 8 ? c.y + 4 : c.l.kind === 9 ? c.y - 11 : c.y - 7, bb = [c.x - w / 2, ty - fs, c.x + w / 2, ty + 3];
         if (placed.some(p => !(bb[2] < p[0] || p[2] < bb[0] || bb[3] < p[1] || p[3] < bb[1]))) continue; placed.push(bb); if (placed.length > 120) break;
-        const col = c.road ? P.road : c.l.kind === 9 ? P.station : c.l.kind === 10 ? P.landmark : P.label;
-        if (!c.road && c.l.kind === 9) { ctx.beginPath(); ctx.arc(c.x, c.y, 3.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke(); }
+        const col = c.road ? P.roadLabel : c.l.kind === 9 ? P.station : c.l.kind === 10 ? P.landmark : P.place[c.l.rank] || P.place[6];
+        if (!c.road && c.l.kind === 9) drawStation(ctx, c.x, c.y, c.l.sub === 1 || c.l.sub === 2 ? 'train' : 'metro');
         ctx.strokeStyle = P.halo; ctx.lineWidth = 3; ctx.strokeText(c.text, c.x, ty); ctx.fillStyle = col; ctx.fillText(c.text, c.x, ty);
       }
       ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -263,7 +393,8 @@
     _redraw() { if (this._map) this._map._dirty(); }
   }
   const SymbolPath = { CIRCLE: 0, FORWARD_CLOSED_ARROW: 1, FORWARD_OPEN_ARROW: 2, BACKWARD_CLOSED_ARROW: 3, BACKWARD_OPEN_ARROW: 4 };
-  const PIN = (c = '#EA4335') => `<svg xmlns="http://www.w3.org/2000/svg" width="27" height="43" viewBox="0 0 27 43"><path d="M13.5 0C6 0 0 6 0 13.5 0 23.6 13.5 43 13.5 43S27 23.6 27 13.5C27 6 21 0 13.5 0z" fill="${c}" stroke="rgba(0,0,0,.25)"/><circle cx="13.5" cy="13.5" r="5" fill="#fff" fill-opacity=".9"/></svg>`;
+  // 內建標記的圖案：glyph 可以是類別名稱（'cafe'）或 24×24 的 SVG 線條路徑；false＝不畫圖案
+  const glyphPath = o => { if (o.glyph === false) return null; const n = o.glyph == null ? markerGlyphName(o.preset || 'pin') : markerGlyphName(o.glyph) || o.glyph; return n ? MARKER_GLYPHS[n] || (/^[Mm][-\d\s.,a-zA-Z]+$/.test(n) ? n : null) : null; };
   class Marker extends Overlay {
     constructor(o = {}) { super(); this._o = { clickable: true, draggable: false, visible: true, opacity: 1, ...o }; this._pos = LL(o.position); this._zIndex = o.zIndex || 0; this._el = null; if (o.map) this.setMap(o.map); }
     _attach(m) {
@@ -274,13 +405,14 @@
       el.addEventListener('pointerup', e => { e.stopPropagation(); if (dragging && dragging.moved) { dragging = null; event.trigger(this, 'position_changed'); event.trigger(this, 'dragend', { latLng: this._pos }); return; } dragging = null; if (this._o.clickable) event.trigger(this, 'click', { latLng: this._pos }); });
     }
     _detach() { if (this._el) this._el.remove(); this._el = null; }
-    _anchor() { const i = this._o.icon; if (i && typeof i === 'object' && i.anchor) return [i.anchor.x, i.anchor.y]; if (i && typeof i === 'object' && i.path != null) return [0, 0]; if (i && typeof i === 'object' && i.scaledSize) return [i.scaledSize.width / 2, i.scaledSize.height]; return i ? [16, 32] : [13.5, 43]; }
+    _anchor() { const i = this._o.icon; if (i && typeof i === 'object' && i.anchor) return [i.anchor.x, i.anchor.y]; if (i && typeof i === 'object' && i.path != null) return [0, 0]; if (i && typeof i === 'object' && i.scaledSize) return [i.scaledSize.width / 2, i.scaledSize.height]; return i ? [16, 32] : [this._b.ax, this._b.anchorTop]; }
+    get _b() { const o = this._o, L = o.label; return this._bc || (this._bc = markerHtml({ ...o, glyph: glyphPath(o), label: L && typeof L === 'object' ? L.text : L, labelColor: L && typeof L === 'object' ? L.color : undefined })); }
     _render() {
-      if (!this._el) return; const i = this._o.icon, L = this._o.label; let h;
+      this._bc = null; if (!this._el) return; const i = this._o.icon, L = i ? this._o.label : null; let h;
       if (i && typeof i === 'object' && i.path === SymbolPath.CIRCLE) { const r = (i.scale || 6); h = `<svg width="${2 * r + 4}" height="${2 * r + 4}" style="position:absolute;left:${-r - 2}px;top:${-r - 2}px"><circle cx="${r + 2}" cy="${r + 2}" r="${r}" fill="${esc(i.fillColor || '#4285F4')}" fill-opacity="${i.fillOpacity ?? 1}" stroke="${esc(i.strokeColor || '#fff')}" stroke-width="${i.strokeWeight ?? 2}"/></svg>`; }
       else if (i) { const url = typeof i === 'string' ? i : i.url, sz = typeof i === 'object' && i.scaledSize ? i.scaledSize : null, [ax, ay] = this._anchor(); h = `<img src="${esc(url)}" alt="" draggable="false" style="position:absolute;left:${-ax}px;top:${-ay}px;${sz ? `width:${sz.width}px;height:${sz.height}px` : ''}">`; }
-      else h = `<div style="position:absolute;left:-13.5px;top:-43px">${PIN(this._o.color)}</div>`;
-      if (L) { const t = typeof L === 'string' ? { text: L } : L; h += `<div style="position:absolute;left:-14px;top:${i ? -24 : -36}px;width:28px;text-align:center;font:${t.fontWeight || 600} ${t.fontSize || '13px'} ${t.fontFamily || 'sans-serif'};color:${esc(t.color || '#fff')}">${esc(t.text)}</div>`; }
+      else { const b = this._b; h = `<div style="position:absolute;left:${-b.ax}px;top:${-b.ay}px;width:${b.w}px;height:${b.h}px">${b.html}</div>`; }
+      if (L) { const t = typeof L === 'string' ? { text: L } : L; h += `<div style="position:absolute;left:-14px;top:-24px;width:28px;text-align:center;font:${t.fontWeight || 600} ${t.fontSize || '13px'} ${t.fontFamily || 'sans-serif'};color:${esc(t.color || '#fff')}">${esc(t.text)}</div>`; }
       this._el.innerHTML = h; this._el.title = this._o.title || ''; this._el.style.opacity = this._o.opacity; this._el.style.zIndex = this._zIndex;
     }
     _place(m) { if (!this._el) return; if (!this._pos || this._o.visible === false) { this._el.style.display = 'none'; return; } const [x, y] = m._toPx(this._pos), off = x < -60 || y < -60 || x > m._W + 60 || y > m._H + 60; this._el.style.display = off ? 'none' : ''; this._el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
@@ -288,6 +420,7 @@
     getTitle() { return this._o.title; } setTitle(t) { this._o.title = t; this._render(); }
     getIcon() { return this._o.icon; } setIcon(i) { this._o.icon = i; this._render(); this._redraw(); }
     getLabel() { return this._o.label; } setLabel(l) { this._o.label = l; this._render(); }
+    setPreset(p) { this.setOptions({ preset: p }); } setShape(v) { this.setOptions({ shape: v }); } setSelected(v) { this.setOptions({ selected: !!v }); } getSelected() { return !!this._o.selected; }
     getVisible() { return this._o.visible !== false; } setVisible(v) { this._o.visible = !!v; this._redraw(); }
     getDraggable() { return !!this._o.draggable; } setDraggable(v) { this._o.draggable = !!v; }
     getZIndex() { return this._zIndex; } setZIndex(z) { this._zIndex = z || 0; this._render(); }
@@ -383,9 +516,13 @@
   }
 
   // ---------- 路線規劃（DirectionsService／DirectionsRenderer）----------
-  const TravelMode = { DRIVING: 'DRIVING', WALKING: 'WALKING', BICYCLING: 'BICYCLING', TRANSIT: 'TRANSIT', TWO_WHEELER: 'TWO_WHEELER' };
+  const TravelMode = { DRIVING: 'DRIVING', WALKING: 'WALKING', BICYCLING: 'BICYCLING', TRANSIT: 'TRANSIT', TWO_WHEELER: 'TWO_WHEELER', HEAVY_MOTORCYCLE: 'HEAVY_MOTORCYCLE' };
   const DirectionsStatus = { OK: 'OK', NOT_FOUND: 'NOT_FOUND', ZERO_RESULTS: 'ZERO_RESULTS', INVALID_REQUEST: 'INVALID_REQUEST', OVER_QUERY_LIMIT: 'OVER_QUERY_LIMIT', REQUEST_DENIED: 'REQUEST_DENIED', UNKNOWN_ERROR: 'UNKNOWN_ERROR' };
-  const MODE = { DRIVING: 'car', WALKING: 'walk', BICYCLING: 'bike', TWO_WHEELER: 'moto' };
+  const MODE = { DRIVING: 'car', WALKING: 'walk', BICYCLING: 'bike', TWO_WHEELER: 'moto', HEAVY_MOTORCYCLE: 'heavy' };
+  const MODE_NAME = { DRIVING: '開車', WALKING: '步行', BICYCLING: '單車', TRANSIT: '大眾運輸', TWO_WHEELER: '機車', HEAVY_MOTORCYCLE: '重機' };
+  // 大眾運輸每一段：[交通方式, 標記類別, 顏色]
+  const LEG = { BUS_RIDE: ['TRANSIT', 'bus', '#16803C'], METRO_RIDE: ['TRANSIT', 'metro', '#DC2626'], LIGHT_RAIL_RIDE: ['TRANSIT', 'metro', '#0D9488'], TRAIN_RIDE: ['TRANSIT', 'train', '#1D4ED8'], THSR_RIDE: ['TRANSIT', 'train', '#EA580C'], BIKE_RIDE: ['BICYCLING', 'bike', '#A16207'], WAIT: ['WAITING', null, '#6B7280'] };
+  const TRANSIT_MODES = { BUS: 'bus', SUBWAY: 'metro', METRO: 'metro', TRAM: 'lrt', LIGHT_RAIL: 'lrt', TRAIN: 'tra', RAIL: 'metro,lrt,tra,thsr', HIGH_SPEED_RAIL: 'thsr' };
   const fmtD = m => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} 公里` : `${Math.round(m)} 公尺`);
   const fmtT = s => { const mi = Math.round(s / 60); return mi >= 60 ? `${Math.floor(mi / 60)} 小時 ${mi % 60} 分` : `${Math.max(1, mi)} 分鐘`; };
   const TURN = { start: '出發', arrive: '抵達', waypoint: '抵達途經點', straight: '直行', slight: '微', turn: '', sharp: '急', uturn: '迴轉', ferry: '搭乘渡輪' };
@@ -405,7 +542,8 @@
     async _route(req) {
       const o = await resolvePlace(this._base, req.origin), d = await resolvePlace(this._base, req.destination), mode = req.travelMode || TravelMode.DRIVING;
       if (mode === TravelMode.TRANSIT) return this._transit(o, d, req);
-      const via = (req.waypoints || []).map(w => LL(w.location || w)).filter(Boolean), q = new URLSearchParams({ from: o.toUrlValue(), to: d.toUrlValue(), mode: MODE[mode] || 'car', alternatives: req.provideRouteAlternatives ? '1' : '0' });
+      if (!MODE[mode]) throw Object.assign(new Error('不支援的 travelMode：' + mode), { status: 'INVALID_REQUEST' });
+      const via = (req.waypoints || []).map(w => LL(w.location || w)).filter(Boolean), q = new URLSearchParams({ from: o.toUrlValue(), to: d.toUrlValue(), mode: MODE[mode], alternatives: req.provideRouteAlternatives ? '1' : '0' });
       if (via.length) q.set('via', via.map(v => v.toUrlValue()).join(';')); if (req.drivingOptions && req.drivingOptions.departureTime) q.set('depart', new Date(req.drivingOptions.departureTime).toISOString());
       const j = await (await fetch(`${this._base}/api/v1/osm/route?${q}`)).json();
       if (!j.ok) throw Object.assign(new Error(j.error && j.error.message), { status: j.error && j.error.code === 'NO_ROUTE' ? DirectionsStatus.ZERO_RESULTS : j.error && /NO_NEARBY|BAD_COORD/.test(j.error.code) ? DirectionsStatus.NOT_FOUND : DirectionsStatus.UNKNOWN_ERROR });
@@ -418,26 +556,60 @@
       }) };
     }
     async _transit(o, d, req) {
-      const q = new URLSearchParams({ from: o.toUrlValue(), to: d.toUrlValue() }); if (req.transitOptions && req.transitOptions.departureTime) q.set('depart', new Date(req.transitOptions.departureTime).toISOString());
+      const q = new URLSearchParams({ from: o.toUrlValue(), to: d.toUrlValue() }); const t = req.transitOptions || {};
+      if (t.arrivalTime) throw Object.assign(new Error('還不支援指定抵達時間（arrivalTime）'), { status: 'INVALID_REQUEST' });
+      if (t.departureTime) q.set('depart', new Date(t.departureTime).toISOString());
+      if (t.modes && t.modes.length) { const bad = t.modes.filter(m => !TRANSIT_MODES[m]); if (bad.length) throw Object.assign(new Error('不支援的 transitOptions.modes：' + bad.join('、')), { status: 'INVALID_REQUEST' }); q.set('modes', [...new Set(t.modes.flatMap(m => TRANSIT_MODES[m].split(',')))].join(',')); }
+      if (t.bike === false) q.set('bike', '0'); if (t.maxWalkMeters != null) q.set('maxWalk', t.maxWalkMeters); if (t.maxTransfers != null) q.set('maxTransfers', t.maxTransfers);
       const j = await (await fetch(`${this._base}/api/v1/transit/plan?${q}`)).json();
       if (!j.ok) throw Object.assign(new Error(j.error && j.error.message), { status: DirectionsStatus.ZERO_RESULTS });
-      if (!j.data.itineraries.length) throw Object.assign(new Error('找不到大眾運輸方案'), { status: DirectionsStatus.ZERO_RESULTS });
+      if (!j.data.itineraries.length) throw Object.assign(new Error(['找不到大眾運輸方案', ...(j.data.notes || [])].join('：')), { status: DirectionsStatus.ZERO_RESULTS });
       return { request: req, status: 'OK', routes: j.data.itineraries.map(it => {
-        const path = [], b = new LatLngBounds(), steps = (it.legs || []).map(l => { const g = (l.geometry && l.geometry.coords) || []; const pts = g.map(([lo, la]) => new LatLng(la, lo)); pts.forEach(p => { path.push(p); b.extend(p); }); return { travel_mode: /WALK|TRANSFER/.test(l.type) ? 'WALKING' : 'TRANSIT', instructions: l.routeName ? `搭乘 ${l.routeName}${l.headsign ? ' 往 ' + l.headsign : ''}` : '步行', duration: { value: l.durationS || 0, text: fmtT(l.durationS || 0) }, path: pts, transit: l.routeName ? { line: { short_name: l.routeName, name: l.routeName, vehicle: { type: l.type } }, departure_stop: { name: l.from && l.from.name }, arrival_stop: { name: l.to && l.to.name }, departure_time: { value: new Date(l.departAt) }, arrival_time: { value: new Date(l.arriveAt) }, num_stops: l.stops, headsign: l.headsign } : undefined, distance: l.distanceM != null ? { value: l.distanceM, text: fmtD(l.distanceM) } : undefined }; });
-        return { summary: (it.legs || []).filter(l => l.routeName).map(l => l.routeName).join(' → '), bounds: b, overview_path: path, overview_polyline: encoding.encodePath(path), legs: [{ duration: { value: it.durationS, text: fmtT(it.durationS) }, distance: { value: 0, text: '' }, steps, start_location: path[0], end_location: path[path.length - 1], departure_time: { value: new Date(it.departAt) }, arrival_time: { value: new Date(it.arriveAt) } }], fare: it.fare && it.fare.complete ? { value: it.fare.total, currency: 'TWD', text: `NT${it.fare.total}` } : undefined, taiwantong: { transfers: it.transfers, walkM: it.walkM, raw: it } };
+        const path = [], b = new LatLngBounds(), steps = (it.legs || []).map(l => { const g = (l.geometry && l.geometry.coords) || []; const pts = g.map(([lo, la]) => new LatLng(la, lo)); pts.forEach(p => { path.push(p); b.extend(p); }); const [tm, preset, color] = LEG[l.type] || ['WALKING', null, '#6B7280'], ride = tm === 'TRANSIT', end = e => (e && e.name) || ''; return { travel_mode: tm, color: l.color || color, marker: preset, start_location: pts[0], end_location: pts[pts.length - 1],
+          instructions: ride ? `搭乘 ${l.routeName}${l.headsign ? ' 往 ' + l.headsign : ''}（${end(l.from)} → ${end(l.to)}）` : tm === 'BICYCLING' ? `騎 YouBike（${end(l.from)} → ${end(l.to)}）` : tm === 'WAITING' ? '等車' : '步行', bike: tm === 'BICYCLING' ? { from: end(l.from), to: end(l.to), live: l.live } : undefined, duration: { value: l.durationS || 0, text: fmtT(l.durationS || 0) }, path: pts, transit: ride ? { line: { short_name: l.routeName, name: l.routeName, vehicle: { type: l.type } }, departure_stop: { name: l.from && l.from.name }, arrival_stop: { name: l.to && l.to.name }, departure_time: { value: new Date(l.departAt) }, arrival_time: { value: new Date(l.arriveAt) }, num_stops: l.stops, headsign: l.headsign } : undefined, distance: l.distanceM != null ? { value: l.distanceM, text: fmtD(l.distanceM) } : undefined }; });
+        return { summary: (it.legs || []).filter(l => l.routeName).map(l => l.routeName).join(' → ') || '步行', taiwantong: { raw: it, notes: j.data.notes || [] }, bounds: b, overview_path: path, overview_polyline: encoding.encodePath(path), legs: [{ duration: { value: it.durationS, text: fmtT(it.durationS) }, distance: { value: 0, text: '' }, steps, start_location: path[0], end_location: path[path.length - 1], departure_time: { value: new Date(it.departAt) }, arrival_time: { value: new Date(it.arriveAt) } }], fare: it.fare && it.fare.complete ? { value: it.fare.total, currency: 'TWD', text: `NT${it.fare.total}` } : undefined, taiwantong: { transfers: it.transfers, walkM: it.walkM, raw: it } };
       }) };
+    }
+  }
+  // 一次規劃好幾種交通方式（各自成功或失敗，不會因為一種失敗就全部失敗）
+  // plan({ origin, destination, modes: ['DRIVING', 'TRANSIT'], waypoints, departureTime, transitOptions })
+  // → { origin, destination, plans: [{ travelMode, name, status, message, result, best: { duration, distance, summary } }], fastest }
+  class PlannerService {
+    constructor(o = {}) { this._base = o.apiBase || DEFAULT_BASE; this._ds = new DirectionsService({ apiBase: this._base }); }
+    async plan(req) {
+      const [origin, destination] = await Promise.all([resolvePlace(this._base, req.origin), resolvePlace(this._base, req.destination)]), modes = req.modes && req.modes.length ? [...new Set(req.modes)] : ['DRIVING', 'TWO_WHEELER', 'TRANSIT', 'BICYCLING', 'WALKING'], via = req.waypoints || [];
+      const plans = await Promise.all(modes.map(async travelMode => {
+        const p = { travelMode, name: MODE_NAME[travelMode] || travelMode };
+        if (travelMode === 'TRANSIT' && via.length) return { ...p, status: 'INVALID_REQUEST', message: '大眾運輸不支援途經點', result: null, best: null };
+        try {
+          const result = await this._ds.route({ origin, destination, travelMode, waypoints: via, provideRouteAlternatives: req.provideRouteAlternatives !== false, drivingOptions: { departureTime: req.departureTime }, transitOptions: { departureTime: req.departureTime, ...req.transitOptions } }), i = result.routes.reduce((b, r, k) => (r.legs[0].duration.value < result.routes[b].legs[0].duration.value ? k : b), 0), r = result.routes[i], leg = r.legs[0];
+          return { ...p, status: 'OK', message: '', result, best: { routeIndex: i, duration: leg.duration, distance: leg.distance, summary: r.summary } };
+        } catch (e) { return { ...p, status: e.code || 'UNKNOWN_ERROR', message: e.message, result: null, best: null }; }
+      }));
+      const ok = plans.filter(p => p.best); return { origin, destination, plans, fastest: ok.length ? ok.reduce((a, b) => (b.best.duration.value < a.best.duration.value ? b : a)) : null };
     }
   }
   class DirectionsRenderer extends MVCObject {
     constructor(o = {}) { super(); this._o = { suppressMarkers: false, preserveViewport: false, polylineOptions: {}, routeIndex: 0, ...o }; this._ov = []; this._map = null; if (o.map) this.setMap(o.map); if (o.directions) this.setDirections(o.directions); }
     setMap(m) { this._map = m || null; this._show(); } getMap() { return this._map; }
     setDirections(d) { this._d = d; this._show(); event.trigger(this, 'directions_changed'); } getDirections() { return this._d; }
-    setRouteIndex(i) { this._o.routeIndex = i; this._show(); } getRouteIndex() { return this._o.routeIndex; }
+    setRouteIndex(i) { this._o.routeIndex = i; this._show(); event.trigger(this, 'routeindex_changed'); } getRouteIndex() { return this._o.routeIndex; }
     setOptions(o) { Object.assign(this._o, o); this._show(); }
     _show() {
       for (const o of this._ov) o.setMap(null); this._ov = []; const r = this._d && this._d.routes && this._d.routes[this._o.routeIndex]; if (!this._map || !r) return;
-      this._ov.push(new Polyline({ path: r.overview_path, strokeColor: '#1A73E8', strokeWeight: 6, strokeOpacity: 0.9, zIndex: 10, ...this._o.polylineOptions, map: this._map }));
-      if (!this._o.suppressMarkers) { const leg = r.legs[0]; this._ov.push(new Marker({ position: leg.start_location, map: this._map, label: 'A' }), new Marker({ position: leg.end_location, map: this._map, label: 'B' })); }
+      const map = this._map, po = this._o.polylineOptions || {}, w = po.strokeWeight || 6, leg = r.legs[0], add = o => { this._ov.push(o); return o; }, line = o => add(new Polyline({ clickable: false, ...o, map })), z = po.zIndex ?? 10;
+      // 其他方案：灰線，點一下換成那一條
+      if (this._o.showAlternatives) this._d.routes.forEach((x, i) => { if (i === this._o.routeIndex || !x.overview_path.length) return; line({ path: x.overview_path, strokeColor: '#FFFFFF', strokeWeight: w + 3, zIndex: z - 4 }); add(new Polyline({ path: x.overview_path, strokeColor: '#8A94A3', strokeWeight: w, zIndex: z - 3, map })).addListener('click', () => this.setRouteIndex(i)); });
+      const legs = leg.steps.filter(x => x.marker && x.path && x.path.length > 1);
+      if (legs.length && !po.strokeColor) for (const x of leg.steps) { if (!x.path || x.path.length < 2) continue;   // 大眾運輸：每一段用自己的顏色，步行是虛線
+        if (x.travel_mode === 'WALKING') { line({ path: x.path, strokeColor: '#5F6B7A', strokeWeight: 5, zIndex: z, icons: [{ icon: { strokeOpacity: 0 }, repeat: '9px' }] }); continue; }
+        line({ path: x.path, strokeColor: '#FFFFFF', strokeWeight: w + 4, zIndex: z }); line({ path: x.path, strokeColor: x.color, strokeWeight: w, zIndex: z + 1 }); }
+      else { line({ path: r.overview_path, strokeColor: '#FFFFFF', strokeWeight: w + 4, strokeOpacity: 0.95, zIndex: z - 1 }); add(new Polyline({ path: r.overview_path, strokeColor: '#1A73E8', strokeWeight: 6, zIndex: 10, ...po, map })); }
+      if (!this._o.suppressMarkers) {
+        const mo = this._o.markerOptions || {}; for (const x of legs) add(new Marker({ position: x.start_location, map, shape: 'circle', scale: 0.8, preset: x.marker, color: x.color, title: x.instructions, zIndex: 5 }));
+        for (const p of leg.via_waypoints || []) add(new Marker({ preset: 'via', ...mo, position: p, map, zIndex: 6 }));
+        if (leg.start_location) add(new Marker({ preset: 'from', ...mo, position: leg.start_location, map, title: '起點', zIndex: 7 })); if (leg.end_location) add(new Marker({ preset: 'to', ...mo, position: leg.end_location, map, title: '終點', zIndex: 8 }));
+      }
       if (!this._o.preserveViewport && r.bounds) this._map.fitBounds(r.bounds, 50);
     }
   }
@@ -461,8 +633,10 @@
   }
 
   global.taiwantong = global.taiwantong || {};
-  global.taiwantong.maps = { version: '1.0.0', Map, LatLng, LatLngBounds, Point, Size, MVCObject, MVCArray, Marker, Polyline, Polygon, Circle, Rectangle, InfoWindow, OverlayView, TrafficLayer, SymbolPath,
-    DirectionsService, DirectionsRenderer, DirectionsStatus, TravelMode, Geocoder, GeocoderStatus: { OK: 'OK', ZERO_RESULTS: 'ZERO_RESULTS', ERROR: 'ERROR' }, MapTypeId: { ROADMAP: 'roadmap' },
+  global.taiwantong.maps = { version: '1.1.0', Map, LatLng, LatLngBounds, Point, Size, MVCObject, MVCArray, Marker, Polyline, Polygon, Circle, Rectangle, InfoWindow, OverlayView, TrafficLayer, SymbolPath,
+    DirectionsService, PlannerService, DirectionsRenderer, DirectionsStatus, TravelMode, Geocoder, GeocoderStatus: { OK: 'OK', ZERO_RESULTS: 'ZERO_RESULTS', ERROR: 'ERROR' }, MapTypeId: { ROADMAP: 'roadmap', ...Object.fromEntries(MAP_STYLE_NAMES.map(k => [k.toUpperCase(), k])) },
+    mapStyles: MAP_STYLE_NAMES.map(name => ({ name, label: MAP_STYLES[name].label, dark: MAP_STYLES[name].dark, swatch: { land: MAP_STYLES[name].land, water: MAP_STYLES[name].water, green: MAP_STYLES[name].green[1], road: MAP_STYLES[name].roads.motorway, casing: MAP_STYLES[name].casing } })),
+    markerPresets: Object.entries(MARKER_PRESETS).map(([name, [color, label]]) => ({ name, label, color })), markerShapes: Object.entries(MARKER_SHAPES).map(([name, label]) => ({ name, label })),
     ControlPosition: { TOP_LEFT: 1, TOP_CENTER: 2, TOP_RIGHT: 3, LEFT_TOP: 5, RIGHT_TOP: 7, LEFT_CENTER: 4, RIGHT_CENTER: 8, LEFT_BOTTOM: 6, RIGHT_BOTTOM: 9, BOTTOM_LEFT: 10, BOTTOM_CENTER: 11, BOTTOM_RIGHT: 12 },
     event, geometry: { spherical, encoding }, _internal: { projX, projY, unX, unY, tileLon, tileLat } };
 })(typeof window !== 'undefined' ? window : globalThis);

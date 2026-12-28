@@ -24,6 +24,7 @@ import 'package:taiwantong_app/ui/panels/bus_panels.dart';
 import 'package:taiwantong_app/ui/panels/nav_panel.dart';
 import 'package:taiwantong_app/ui/panels/place_panel.dart';
 import 'package:taiwantong_app/ui/panels/plan_panel.dart';
+import 'package:taiwantong_app/ui/settings_page.dart';
 
 const here = Place(name: '起點', at: LatLon(24.0, 120.6)), there = Place(name: '終點', at: LatLon(24.02, 120.6), kind: '餐廳');
 
@@ -145,7 +146,25 @@ void main() {
       expect(app.settings.mode, 'bike');
     });
 
-    test('重機用 heavy；對調起終點', () async {
+    testWidgets('交通方式列有重機，點了就用 heavy 規劃', (t) async {
+      phone(t);
+      final sent = <Uri>[];
+      final app = await model((r) {
+        sent.add(r.url);
+        return ok({'routes': [routeJson()]});
+      });
+      final p = PlanPanel(app, from: here, to: there);
+      app.push(p);
+      await t.pumpWidget(host(app, p, () => PlanView(p)));
+      await t.pumpAndSettle();
+      await t.tap(find.text('重機'));
+      await t.pumpAndSettle();
+      expect(sent.last.queryParameters['mode'], 'heavy');
+      expect(app.settings.mode, 'heavy');
+      expect(find.textContaining('不走國道'), findsOneWidget);
+    });
+
+    test('舊版的重機開關（機車＋heavy）會轉成重機；對調起終點', () async {
       final sent = <Uri>[];
       final app = await model((r) {
         sent.add(r.url);
@@ -378,6 +397,20 @@ void main() {
       app.closeAll();
       await t.pump();
     });
+  });
+
+  testWidgets('設定頁：選地圖樣式與標記外形會記住', (t) async {
+    phone(t);
+    final app = await model((r) => ok({}));
+    await t.pumpWidget(MaterialApp(home: AppScope(model: app, child: const SettingsPage())));
+    for (final label in ['復古', '圖釘']) {
+      await t.scrollUntilVisible(find.text(label), 120, scrollable: find.byType(Scrollable).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+    }
+    final again = await AppSettings.load();
+    expect([again.mapStyle, again.markerShape], ['retro', 'pushpin']);
   });
 
   testWidgets('字級放大 1.6 倍、深色：各面板不會溢出', (t) async {

@@ -41,7 +41,7 @@ export function drawRoute(route, refit = true) {
     c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', '9'); c.setAttribute('fill', 'white'); c.setAttribute('stroke', color); c.setAttribute('stroke-width', '3'); svg.appendChild(c);
     const t = document.createElementNS(NS, 'text'); t.setAttribute('x', x + 14); t.setAttribute('y', y + 5); t.setAttribute('font-size', '12'); t.setAttribute('fill', color); t.setAttribute('font-weight', 'bold'); t.textContent = label; svg.appendChild(t);
   };
-  end(0, '#3b82f6', '起點'); end(coords.length - 1, '#ef4444', '終點');
+  if (!State.fromPoint) end(0, '#16803c', '起點'); if (!State.toPoint) end(coords.length - 1, '#d32f2f', '終點');   // 有選起終點時由 drawMarkers 畫標記
   drawMarkers();
   drawArrows(route);
 
