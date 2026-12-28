@@ -47,12 +47,13 @@ npm start            # 打包網頁並啟動伺服器 → 開 http://localhost:8
 
 ```
 index.html   css/app.css   js/*.js（網頁，ES Modules；build.mjs 打包成 dist/index.html 單檔）
-server/      server.mjs（HTTP）、backend.mjs＋route-worker.mjs（背景執行緒）、osm-engine.mjs（路線、圖磚、搜尋、地點、路況）
+server/      server.mjs（HTTP）、lookup/（MySQL 查詢，選用）、backend.mjs＋route-worker.mjs（背景執行緒）、osm-engine.mjs（路線、圖磚、搜尋、地點、路況）
              osm/（PBF 讀取、拓樸、通行規則、轉向限制、路線搜尋、ALT、建築、POI）、transit/（TDX 大眾運輸、RAPTOR）
              traffic/（道路事件、即時路況）、places/（停車場、充電站）、static.mjs、tdx-proxy.mjs、express-mount.mjs
 tools/       setup、osm/（下載、建圖、地標、建築、POI、稽核）、transit-sync、traffic-sync、traffic-flow-sync、places-sync、tdx-audit
 test/        Node 內建功能＋DOM 替身的測試（npm test）；browser-osm.cjs 需要 Playwright
 flutter/     taiwantong_app/（Flutter 手機 App，建置方式見其 README）
+（每個檔案的說明：docs/ARCHITECTURE.md 第 7 節）
 data/        osm/（原始 PBF 與建好的道路圖）；TDX 快取在 CACHE_DIR（預設 .cache/）
 ```
 
@@ -710,3 +711,18 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - 原本只有獨立執行 `server.mjs` 才會定時更新；掛載模式現在也每 5 分鐘向 TDX 更新一次（13 次呼叫），用 server_2 的 `token.txt`。設定：`BUS_PLANNER_TRAFFIC_POLL_MIN`（分鐘，0＝關閉）。
 - 檔案剛更新過就跳過（重新啟動、多個程序或原本的排程不會重複呼叫）；TDX 全部失敗時保留上一份，不會用空資料蓋掉；單一機關失敗時沿用它上次的路段資料。
 - 測試：`test/traffic-flow.mjs` ⑧。
+
+## v1.27：MySQL 查詢、車道級導航、玻璃介面、車輛圖標
+
+- **地點與路名改查 MySQL（選用）**：原本搜尋和路線排在同一個計算執行緒，有人算長途路線時搜尋要等。開啟後由主執行緒直接查 MySQL。
+  - 啟用：`npm run lookup:sync`（帳號要能建資料庫、建表、寫入；只動 `bp_` 開頭的表），再設 `LOOKUP_DB=mysql`（掛在 server_2 時是 `BUS_PLANNER_LOOKUP_DB=mysql`）並重新啟動。伺服器每 7 天會自動更新停車場、充電站與觀光資料，但**不會**自動寫進 MySQL；在重新匯入前，搜尋給的是上次匯入的內容。請用排程每天跑一次 `npm run lookup:sync`（資料沒變會自己略過）；重建 OSM 後也要跑。
+  - MySQL 只找候選，排序和記憶體版是同一份程式。連不上、逾時、版本不同或候選太多時自動改用記憶體查詢；狀態在 `/api/v1/health` 的 `lookup`。
+  - 本機實測（MySQL 26.10，全台 200,168 個地點、152,349 個路名；兩次匯入分別花 67 秒與 123 秒）：同時有 3 條長途路線在算時，搜尋從約 6.7～7.1 秒變成 24～65 毫秒。**還沒有在 server_2 的資料庫上測過**。
+  - 站牌、轉乘仍在記憶體計算。
+- **車道級導航**（網頁與 App）：轉彎前顯示車道，資料由 `npm run osm:lanes` 產生。
+  - 有標線資料（OSM `turn:lanes`）時顯示實際箭頭並念出來；只有車道數時只建議靠左或靠右、標明「推估」且不念；都沒有就不顯示。
+  - **覆蓋率低**：全台約 83 萬條道路只有 404 條有標線、約 3.8 萬條有車道數。12 個城市點之間的汽車路線，1,267 個步驟有 3 個實際標線、179 個推估。
+  - 機車：兩段式左轉不建議左轉車道，避開禁行機車與公車專用的車道。
+- **玻璃介面**：導航卡片半透明並模糊背後的地圖；文字對比在全白與全黑的底下都至少 4.5:1（有測試）。系統要求高對比或減少透明度時改成不透明；App 可在設定關閉。
+- **圖標**：標記新增 15 種（計程車、貨車、客運、輕軌、高鐵、渡輪、機場、纜車…）；新增 21 種俯視車輛，可選為導航中的自己，SDK 用 `vehicle`＋`rotation`。
+- 測試：`test/lookup.mjs`、`test/lanes.mjs`、`test/map-styles.mjs`、App 的 `test/lanes_test.dart`。

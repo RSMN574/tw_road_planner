@@ -19,6 +19,9 @@ import { icon, turnIcon } from './ui-icons.js';
 import { drawRoute } from './render-route.js';
 import { showStatus } from './ui-panels.js';
 import { setPoint } from './ui-search.js';
+import { laneHtml, laneNote, lanesVisible } from './lanes.js';
+import { vehicleForMode, vehicleSvg } from './vehicle-icons.js';
+import { navVehiclePref } from './map-look.js';
 import { osmNameFor, osmOn, osmPoint, osmReroute } from './osm.js';
 
 const gid = id => document.getElementById(id), rm = id => { const e = gid(id); if (e && e.remove) e.remove(); };
@@ -42,14 +45,15 @@ export function drawNav() {
   if (!g || g.parentNode !== layer) {
     if (g) g.remove();
     layer.insertAdjacentHTML('beforeend', '<g id="navMarker"><circle class="nm-acc" fill="#3b82f6" fill-opacity=".14" stroke="#3b82f6" stroke-opacity=".5"/><circle class="nm-next" r="9" fill="#fff" stroke="#f59e0b" stroke-width="4"/>'
-      + '<circle class="nm-dot" r="8" fill="#2563eb" stroke="#fff" stroke-width="3"/><g class="nm-arrow"><polygon points="0,-15 11,11 0,5 -11,11" fill="#2563eb" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></g></g>');
+      + '<circle class="nm-dot" r="8" fill="#2563eb" stroke="#fff" stroke-width="3"/><g class="nm-arrow"></g></g>');
     g = gid('navMarker'); if (!g || !g.querySelector) return;
   } else if (g !== layer.lastChild) layer.appendChild(g);                                     // 保持在最上層
   const q = c => g.querySelector('.' + c), set = (el, o) => { if (el) for (const k in o) el.setAttribute(k, o[k]); };
   const cam = State.cam; if (cam && cam.rot) g.setAttribute('transform', `rotate(${(-cam.rot).toFixed(2)} ${cam.cx.toFixed(1)} ${cam.cy.toFixed(1)})`); else g.removeAttribute && g.removeAttribute('transform');   // 與地圖同一個旋轉
   set(q('nm-acc'), { cx: sx.toFixed(1), cy: sy.toFixed(1), r: r.toFixed(1) });
   const ne = q('nm-next'); if (ne) { if (nx) { set(ne, { cx: nx[0].toFixed(1), cy: nx[1].toFixed(1) }); ne.removeAttribute('display'); } else ne.setAttribute('display', 'none'); }
-  const dot = q('nm-dot'), arr = q('nm-arrow');
+  const dot = q('nm-dot'), arr = q('nm-arrow'), vp = navVehiclePref(), vk = vp === 'auto' ? vehicleForMode(n.vk) : vp;
+  if (arr && arr.dataset && arr.dataset.v !== vk) { arr.dataset.v = vk; arr.innerHTML = vehicleSvg({ vehicle: vk, size: vk === 'arrow' ? 36 : 46 }); }   // 自己的圖標（設定可改）
   if (hdg == null) { set(dot, { cx: sx.toFixed(1), cy: sy.toFixed(1) }); dot && dot.removeAttribute('display'); arr && arr.setAttribute('display', 'none'); }
   else { set(arr, { transform: `translate(${sx.toFixed(1)} ${sy.toFixed(1)}) rotate(${hdg.toFixed(1)})` }); arr && arr.removeAttribute('display'); dot && dot.setAttribute('display', 'none'); }
 }
@@ -149,9 +153,15 @@ function refreshUI() {
   setText('navDist', msg || gpsWait || (s.next ? (s.distToNext >= 1000 ? `${(s.distToNext / 1000).toFixed(1)} 公里` : `${Math.round(s.distToNext / 10) * 10 || 10} 公尺`) : '—'));
   setText('navRoad', msg || !s.next ? '' : s.next.turnType === 'arrive' ? '目的地' : s.next.turnType === 'waypoint' ? `途經點 ${s.next.wp || ''}${s.next.roadName ? '・' + s.next.roadName : ''}` : (s.next.roadName ? `進入 ${s.next.roadName}` : VoiceTemplates.action(s.next)));
   setText('navThen', !msg && s.after ? `接著：${VoiceTemplates.action(s.after)}${s.after.roadName ? '・' + s.after.roadName : ''}` : '');
+  const ls = !msg && lanesVisible(s.next, s.distToNext, s.speed) ? s.next.lanes : null, lk = ls ? JSON.stringify(ls) : '', le = gid('navLanes');   // v1.27 車道
+  if (le && le.dataset.k !== lk) { le.dataset.k = lk; le.hidden = !ls; le.innerHTML = ls ? laneHtml(ls) + (laneNote(ls) ? `<small>${esc(laneNote(ls))}</small>` : '') : ''; }
   setText('navRem', fmtDist(s.remainingM)); refreshTime();
   setText('navPause', e.paused ? '▶ 繼續' : '⏸ 暫停');
 }
+// 轉向卡高度會變（車道、接著）：下面的 GPS 狀態列跟著移動
+let chipsTop = 0, topWatch = null;
+function watchTop() { if (!topWatch && typeof ResizeObserver !== 'undefined' && gid('navTop')) { topWatch = new ResizeObserver(placeChips); topWatch.observe(gid('navTop')); } }
+function placeChips() { const t = gid('navTop'), c = gid('navChips'), m = gid('navMsg'); if (!t || !t.offsetHeight || !c) return; const y = t.offsetTop + t.offsetHeight + 8; if (y === chipsTop) return; chipsTop = y; c.style.top = y + 'px'; if (m) m.style.top = y + 40 + 'px'; }
 // 每秒更新：剩餘時間（＝抵達時刻 − 現在）、不確定範圍、可信度、最後更新時間、定位異常
 const CONF = { high: '高', medium: '中', low: '低' };
 function refreshTime() {
@@ -223,7 +233,7 @@ export function startNavigation() {
   const gps = new GpsService(), engine = new NavigationEngine(), V = null;   // OSM 路線：每段時間由伺服器給（route._osm.timing），不需要本機路網的車種表
   State.nav = { engine, gps, voice, follow: true, fix: null, state: null, vk, first: true, rerouteBusy: false, planKey: ['shortest', 'pref'].includes(State.activeKey) ? State.activeKey : 'fastest' };   // 重新規劃沿用出發時選的路線種類
   for (const it of State.routeSet) it.visible = it.key === State.activeKey;                                // 導航中只顯示目前路線
-  document.body.classList.add('navigating'); if (typeof CustomEvent !== 'undefined' && document.dispatchEvent) document.dispatchEvent(new CustomEvent('navstate', { detail: 'start' })); gid('navUI').hidden = false; gid('navRecenter').hidden = true; gid('navVoicePanel').hidden = true;
+  document.body.classList.add('navigating'); if (typeof CustomEvent !== 'undefined' && document.dispatchEvent) document.dispatchEvent(new CustomEvent('navstate', { detail: 'start' })); gid('navUI').hidden = false; watchTop(); gid('navRecenter').hidden = true; gid('navVoicePanel').hidden = true;
   engine.on((type, s) => { State.nav.state = engine.state; if (ann) ann.onNav(type, s); if (type === 'reroute-request') requestReroute(s.fix); if (type === 'arrived') toast('已抵達目的地'); if (type === 'step-passed' && s.passed && s.passed.turnType === 'waypoint') { State.viaDone = Math.max(State.viaDone || 0, s.passed.wp || (State.viaDone || 0) + 1); toast(`已抵達途經點 ${s.passed.wp || ''}${s.passed.roadName ? '：' + s.passed.roadName : ''}`); } if (State.nav && State.nav.trip && (type === 'arrived' || type === 'offroute' || type === 'back-on-route')) State.nav.trip.event(Date.now(), type); if (type !== 'update') scheduleRender(); refreshUI(); });
   const H = hist(), smoother = new EtaSmoother(), vkm = vk0 === 'bus' ? 'car' : vk0;
   State.nav.trip = new TripLog({ vehicle: vkm, routeM: Math.round(route.distance || 0) });

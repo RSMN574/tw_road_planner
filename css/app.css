@@ -235,7 +235,7 @@ html[data-theme="dark"] {
 html:has(body.ds.car) { font-size: 20px; } body.ds.car { --tap: 56px; }
 
 /* 深色模式：OSM 底圖用自己的深色配色，不再反相 */
-html[data-theme="dark"] body.osm-map #routeSvg { filter: none; }
+html[data-theme="dark"] body.osm-map #routeSvg, html[data-theme="dark"] body.osm-map #navOverlay { filter: none; }
 
 body.ds { display: block; height: 100dvh; font-family: var(--font); color: var(--c-text); background: var(--c-bg); }
 body.ds #canvasWrap { position: fixed; inset: 0; background: var(--c-map-bg); }
@@ -556,4 +556,55 @@ body.ds.navigating #busCard { display: none; }
 .lk-grid button { padding: 4px 4px 6px; border: 2px solid transparent; border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); font-size: 12px; min-height: 44px; }
 .lk-grid button svg { display: block; width: 100%; height: 34px; border-radius: 6px; margin-bottom: 4px; }
 .lk-grid button.lk-mk svg { width: auto; height: 40px; margin-inline: auto; }
+/* 導航圖標種類多：橫向捲動 */
+.lk-veh { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 76px; overflow-x: auto; padding-bottom: 6px; }
+.lk-grid.lk-veh button svg { height: 52px; }
 .lk-grid button[aria-checked="true"] { border-color: var(--c-primary); font-weight: 700; }
+
+/* ===== v1.27 導航：液態玻璃（半透明＋模糊＋邊緣高光；浮在地圖上的卡片）與車道 =====
+   文字對比：玻璃底色的不透明度取到「底下是全白或全黑地圖」時文字仍有 4.5:1（test/lanes.mjs 會檢查 --lg-* 的值）
+   省電樣式、系統的「減少透明度／提高對比」、不支援 backdrop-filter 時改成不透明卡片 */
+:root {
+  --lg-bar: rgba(16,58,122,.80); --lg-bar-alert: rgba(150,24,22,.84); --lg-bar-ink: #fff; --lg-card: rgba(255,255,255,.72); --lg-ink: #14171C; --lg-ink-2: #3A424E; --lg-btn: rgba(255,255,255,.52); --lg-end: rgba(190,24,22,.88);
+  --lg-blur: blur(22px) saturate(1.8); --lg-r: 28px;
+  --lg-edge: inset 0 1px 0 rgba(255,255,255,.75), inset 0 0 0 .75px rgba(255,255,255,.45), inset 0 -10px 18px -14px rgba(255,255,255,.55);
+  --lg-edge-bar: inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 0 .75px rgba(255,255,255,.28), inset 0 -12px 20px -14px rgba(255,255,255,.35);
+  --lg-shadow: 0 10px 32px rgba(15,23,42,.24), 0 2px 6px rgba(15,23,42,.14);
+}
+html[data-theme="dark"] {
+  --lg-bar: rgba(12,34,74,.78); --lg-bar-alert: rgba(122,20,18,.86); --lg-card: rgba(20,24,32,.74); --lg-ink: #F3F5F8; --lg-ink-2: #D3D9E2; --lg-btn: rgba(255,255,255,.13); --lg-end: rgba(178,28,26,.88);
+  --lg-edge: inset 0 1px 0 rgba(255,255,255,.30), inset 0 0 0 .75px rgba(255,255,255,.16), inset 0 -10px 18px -14px rgba(255,255,255,.18); --lg-edge-bar: var(--lg-edge);
+  --lg-shadow: 0 10px 32px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35);
+}
+body.ds #navTop, body.ds #navBottom, body.ds #navRecenter, body.ds #navOrient, body.ds #navSpeed, body.ds #navVoicePanel, body.ds #navMsg { backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); border: 0; }
+body.ds #navTop { background: linear-gradient(168deg, rgba(255,255,255,.10), rgba(255,255,255,0) 42%), var(--lg-bar); color: var(--lg-bar-ink); border-radius: var(--lg-r); box-shadow: var(--lg-edge-bar), var(--lg-shadow); align-items: flex-start; }
+body.ds #navTop.alert { background: linear-gradient(168deg, rgba(255,255,255,.08), rgba(255,255,255,0) 42%), var(--lg-bar-alert); }
+body.ds #navTop .txt { flex: 1; min-width: 0; }
+body.ds #navRoad { font-size: clamp(1.05rem, 4.8vw, var(--fs-lg)); overflow-wrap: anywhere; } body.ds #navThen { opacity: 1; }
+body.ds #navThen:not(:empty) { border-top-color: rgba(255,255,255,.22); margin-top: 8px; padding-top: 6px; }
+body.ds #navBottom { left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); padding: var(--sp-3) var(--sp-4); background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0) 40%), var(--lg-card); color: var(--lg-ink); border-radius: var(--lg-r); box-shadow: var(--lg-edge), var(--lg-shadow); }
+body.ds #navBottom .info small, body.ds #navBottom .note { color: var(--lg-ink-2); } body.ds #navBottom .info > div:last-child b { color: var(--lg-ink); }
+body.ds #navBottom .note { font-size: 11px; } body.ds #navBottom #navNote[data-bad="1"] { color: var(--lg-ink); font-weight: 700; }
+body.ds #navBottom .btns button { border-radius: var(--r-pill); background: var(--lg-btn); color: var(--lg-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 .75px rgba(255,255,255,.22); }
+body.ds #navBottom .btns button:hover:not(:disabled) { filter: brightness(1.08); } body.ds #navBottom .btns button:active { transform: scale(.97); }
+body.ds #navBottom .btns #navEnd { background: var(--lg-end); color: #fff; }
+body.ds #navRecenter, body.ds #navOrient, body.ds #navSpeed, body.ds #navVoicePanel { background: var(--lg-card); color: var(--lg-ink); box-shadow: var(--lg-edge), var(--lg-shadow); }
+body.ds #navSpeed, body.ds #navVoicePanel { border-radius: 22px; } body.ds #navSpeed small, body.ds #navSpeed #nsRoad { color: var(--lg-ink-2); } body.ds #navSpeed.over { background: var(--lg-end); color: #fff; } body.ds #navSpeed #nsWarn { color: var(--lg-ink); } body.ds #navSpeed.over small, body.ds #navSpeed.over #nsRoad, body.ds #navSpeed.over #nsWarn, body.ds #navSpeed.over .ns-cur b { color: #fff; }
+body.ds #navSpeed { bottom: calc(190px + env(safe-area-inset-bottom)); max-width: calc(100vw - 150px); }
+body.ds #navRecenter { bottom: calc(190px + env(safe-area-inset-bottom)); } body.ds #navVoicePanel { left: var(--sp-3); right: var(--sp-3); bottom: calc(190px + env(safe-area-inset-bottom)); }
+body.ds #navMsg { background: rgba(16,20,28,.78); border-radius: var(--r-pill); }
+body.ds.navigating #osmAttr { bottom: calc(172px + env(safe-area-inset-bottom)); }
+/* 手機：速度卡只留速度與速限，不蓋到地圖中央的自己；提醒另起一行 */
+@media (max-width: 899px) { body.ds #navSpeed { flex-wrap: wrap; max-width: 156px; row-gap: 6px; } body.ds #navSpeed #nsRoad, body.ds #navSpeed #nsMeta { display: none; } body.ds #navSpeed .ns-meta { flex-basis: 100%; } body.ds #navSpeed .ns-meta:has(#nsWarn[hidden]) { display: none; } }
+/* 車道：由左到右；可走的車道是亮的膠囊，其他變淡 */
+#navLanes[hidden] { display: none; }
+#navLanes { margin-top: 8px; } #navLanes small { display: block; margin-top: 4px; font-size: var(--fs-xs, .75rem); font-weight: 600; }
+.ln-row { display: flex; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 16px; background: rgba(0,0,0,.24); box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
+.ln { flex: 0 1 38px; min-width: 0; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: rgba(255,255,255,.62); } .ln svg { width: 100%; max-width: 30px; height: 30px; }
+.ln.ok { background: #fff; color: #0B2E66; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+@media (min-width: 900px) { body.ds #navTop { right: auto; } body.ds #navBottom, body.ds #navVoicePanel { left: var(--sp-3); right: auto; width: 420px; bottom: var(--sp-3); } body.ds #navVoicePanel { bottom: 200px; } }
+/* 降級：不透明 */
+body.ds.lite #navTop, body.ds.lite #navBottom, body.ds.lite #navRecenter, body.ds.lite #navOrient, body.ds.lite #navSpeed, body.ds.lite #navVoicePanel, body.ds.lite #navMsg { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.ds.lite { --lg-bar: #103A7A; --lg-bar-alert: #961816; --lg-card: var(--c-surface-solid); --lg-btn: var(--c-surface-2); --lg-end: #B3261E; --lg-edge: 0 0 0 1px var(--c-border); --lg-edge-bar: 0 0 0 0 transparent; --lg-shadow: 0 1px 2px rgba(0,0,0,.2); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { body.ds { --lg-bar: #103A7A; --lg-bar-alert: #961816; --lg-card: var(--c-surface-solid); --lg-btn: var(--c-surface-2); --lg-end: #B3261E; --lg-blur: none; } body.ds #navBottom { background: var(--c-surface-solid) !important; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { body.ds { --lg-bar: #103A7A; --lg-bar-alert: #961816; --lg-card: var(--c-surface-solid); --lg-btn: var(--c-surface-2); --lg-end: #B3261E; } }

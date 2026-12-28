@@ -39,7 +39,7 @@ SDK 預設向「載入 maps.js 的同一個伺服器」要資料；要指定別�
 |---|---|---|
 | `Map` | `getCenter` `setCenter` `getZoom` `setZoom` `panTo` `panBy` `fitBounds(bounds, padding)` `panToBounds` `getBounds` `getDiv` `setOptions` `addListener` | 選項：`center` `zoom` `minZoom`(5) `maxZoom`(21) `zoomControl` `disableDefaultUI` `gestureHandling`（`'none'` 關閉手勢）`scrollwheel` `disableDoubleClickZoom` `theme`（`'light'`／`'dark'`，台灣通專屬）`mapStyle`（8 種樣式或自訂配色，見 1.4）`traffic`（`true`＝顯示即時路況）`apiBase` |
 | `LatLng` `LatLngBounds` `Point` `Size` | 與 Google 相同（`lat()` `lng()` `equals` `toJSON` `toUrlValue`；`extend` `contains` `union` `getCenter` `getNorthEast` `getSouthWest` `isEmpty` `toSpan`） | 也接受 `{ lat, lng }` 物件常數 |
-| `Marker` | `setMap` `getPosition` `setPosition` `setIcon` `setLabel` `setPreset` `setShape` `setSelected` `setTitle` `setVisible` `setDraggable` `setZIndex` `setOpacity` `setOptions` | `icon`：圖片網址、`{ url, scaledSize, anchor }`、`{ path: SymbolPath.CIRCLE, scale, fillColor, strokeColor }`；**內建圖標**：`preset` `shape` `color` `glyph` `glyphColor` `selected` `scale`（見 1.5）；`label`：字串或 `{ text, color, fontSize }`；事件 `click` `dragstart` `drag` `dragend` |
+| `Marker` | `setMap` `getPosition` `setPosition` `setIcon` `setLabel` `setPreset` `setShape` `setSelected` `setTitle` `setVisible` `setDraggable` `setZIndex` `setOpacity` `setOptions` | `icon`：圖片網址、`{ url, scaledSize, anchor }`、`{ path: SymbolPath.CIRCLE, scale, fillColor, strokeColor }`；**內建圖標**：`preset` `shape` `color` `glyph` `glyphColor` `selected` `scale`（見 1.5）；**車輛**：`vehicle` `vehicleSize` `rotation`、`setVehicle` `setRotation` `getRotation`；`label`：字串或 `{ text, color, fontSize }`；事件 `click` `dragstart` `drag` `dragend` |
 | `InfoWindow` | `open({ anchor, map })`、`open(map, marker)` `close` `setContent`（字串或 DOM）`setPosition` `setOptions` | 事件 `closeclick` `domready` |
 | `Polyline` | `setPath` `getPath`（`MVCArray`）`setOptions` `setVisible` | `strokeColor` `strokeOpacity` `strokeWeight` `zIndex` `clickable` `icons`（虛線：`[{ icon: { strokeOpacity: 1 }, repeat: '10px' }]`） |
 | `Polygon` `Rectangle` `Circle` | 與 Google 相同的選項（`paths`（含洞）`bounds` `center` `radius`（公尺）`fillColor` `fillOpacity`…） | 事件 `click` |
@@ -85,8 +85,14 @@ new taiwantong.maps.Marker({ map, position, preset: 'metro', shape: 'pill', labe
 marker.setSelected(true);   // 放大並加外圈
 ```
 
-- 類別 `preset`（31 種加上預設的 `pin`）：`from` `to` `via` `home` `work` `star` `food` `cafe` `store` `cart` `fuel` `charge` `parking` `bank` `health` `pill` `bed` `camera` `park` `school` `temple` `toilet` `bus` `metro` `train` `transit` `bike` `car` `moto` `heavy` `warn`。清單：`maps.markerPresets`。
+- 類別 `preset`（46 種加上預設的 `pin`）：`from` `to` `via` `home` `work` `star` `food` `cafe` `store` `cart` `fuel` `charge` `parking` `bank` `health` `pill` `bed` `camera` `park` `school` `temple` `toilet` `bus` `metro` `train` `transit` `bike` `car` `moto` `heavy` `warn` `taxi` `truck` `coach` `tram` `hsr` `ferry` `plane` `gondola` `scooter` `walk` `wheelchair` `police` `ambulance` `firetruck` `port`。清單：`maps.markerPresets`。
 - 外形 `shape`：`pin` 水滴、`bubble` 圓角方塊、`pushpin` 圖釘、`circle` 圓形、`square` 方形、`flag` 旗子、`dot` 圓點、`pill` 文字膠囊。清單：`maps.markerShapes`。
+- 車輛 `vehicle`（俯視、中心對準座標，用 `rotation` 轉方向；0＝朝北、順時針）：`arrow` `car` `taxi` `van` `truck` `moto` `heavy` `scooter` `bike` `walk` `bus` `coach` `tram` `metro` `train` `hsr` `ferry` `plane` `police` `ambulance` `firetruck`。清單：`maps.vehicleIcons`。
+
+```js
+const taxi = new taiwantong.maps.Marker({ map, position, vehicle: 'taxi', vehicleSize: 44, rotation: 90 });
+taxi.setPosition(next); taxi.setRotation(120);   // 車子移動時更新
+```
 
 ### 1.6 比較各種交通方式
 
@@ -162,8 +168,8 @@ class _MapPageState extends State<MapPage> {
 | google_maps_flutter | taiwantong_maps |
 |---|---|
 | `GoogleMap(...)` 參數 | `initialCameraPosition` `markers` `polylines` `polygons` `circles` `onMapCreated` `onTap` `onLongPress` `onCameraMoveStarted` `onCameraMove` `onCameraIdle` `zoomControlsEnabled` `scrollGesturesEnabled` `zoomGesturesEnabled` `minMaxZoomPreference` `trafficEnabled` `gestureRecognizers`；另有 `serverUrl`、`darkMode`、`mapStyle`（`TaiwantongMapStyle`，8 種＋`auto`）、`onRouteSelected`。`mapType`、`compassEnabled`、`rotateGesturesEnabled`、`tiltGesturesEnabled`、`myLocationEnabled` 可傳但沒有作用（見下） |
-| `Marker` | `markerId` `position` `infoWindow`（`title` `snippet` `onTap`）`icon` `alpha` `draggable` `visible` `zIndex` `onTap` `onDragEnd` `copyWith` |
-| `BitmapDescriptor` | `defaultMarker` `defaultMarkerWithHue(hue)` 與色相常數；另有 `fromUrl(url, width:, height:)`、`bytes(png)`（例如 `rootBundle.load` 讀出的圖）、`circle(radius:, color:)`、`preset(MarkerPreset.food, shape: MarkerShape.bubble, color:, label:, selected:, scale:)` |
+| `Marker` | `markerId` `position` `infoWindow`（`title` `snippet` `onTap`）`icon` `alpha` `draggable` `visible` `zIndex` `rotation` `onTap` `onDragEnd` `copyWith` |
+| `BitmapDescriptor` | `defaultMarker` `defaultMarkerWithHue(hue)` 與色相常數；另有 `fromUrl(url, width:, height:)`、`bytes(png)`（例如 `rootBundle.load` 讀出的圖）、`circle(radius:, color:)`、`preset(MarkerPreset.food, shape: MarkerShape.bubble, color:, label:, selected:, scale:)`、`vehicle(VehicleIcon.taxi, size:, color:)` |
 | `Polyline` `Polygon` `Circle` | 與 google_maps_flutter 相同的欄位（`points` `holes` `color` `width` `fillColor` `strokeColor` `strokeWidth` `radius` `patterns`（有就畫虛線）`onTap`） |
 | `CameraUpdate` | `newCameraPosition` `newLatLng` `newLatLngZoom` `newLatLngBounds` `zoomIn` `zoomOut` `zoomBy` `zoomTo` |
 | `GoogleMapController` | `animateCamera` `moveCamera` `getVisibleRegion` `getZoomLevel` `getScreenCoordinate` `getLatLng` `showMarkerInfoWindow` `hideMarkerInfoWindow` `isMarkerInfoWindowShown` `setMapStyle`（樣式名稱；不認得的＝`auto`） |

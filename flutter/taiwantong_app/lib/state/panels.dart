@@ -413,7 +413,7 @@ class NavPanel extends PanelModel {
   @override
   void show() {
     app
-      ..meIcon = 'car'
+      ..meIcon = 'veh-${navVehicleFor(app.settings.navVehicle, session.mode)}'
       ..hideMe = following;
     _drawRoute();
   }

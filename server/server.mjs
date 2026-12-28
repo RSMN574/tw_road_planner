@@ -5,6 +5,7 @@
 // 啟動：npm start（會先打包 dist/）；設定見 .env.example
 import http from 'node:http';
 import https from 'node:https';
+import { createMysqlLookup } from './lookup/mysql-lookup.mjs';
 import { readFileSync, existsSync, watch } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -65,6 +66,10 @@ export function createApp(cfg, opts = {}) {
     const hit = cache.get(key); if (hit) { counters.cacheHits++; return { data: hit, cached: true }; }
     const data = await dedupe(key, () => fn(q)); cache.set(key, data); return { data, cached: false };
   };
+  // v1.27 地點與路名：有設 LOOKUP_DB=mysql 時先問 MySQL（不用排在路線計算後面）；回傳 null（不能用）就照原本的記憶體查詢
+  const lookup = opts.lookup || (cfg.lookup && cfg.lookup.mysql ? createMysqlLookup({ info: () => (engine.osmInfo ? engine.osmInfo() : null), timeoutMs: cfg.lookup.timeoutMs,
+    open: async () => (await import('../tools/_mysql.mjs')).openMysql({ prefix: 'LOOKUP_DB_', database: cfg.lookup.database, connections: 6, connectTimeoutMs: 3000 }) }) : null);
+  const viaDb = op => async q => (lookup && await lookup[op](q)) || engine[op](q);
   const API = {
     'GET /api/v1/health': () => ({ data: health() }),
     'GET /api/v1/osm/info': () => ({ data: engine.osmInfo ? engine.osmInfo() : { loaded: false } }),
@@ -82,9 +87,9 @@ export function createApp(cfg, opts = {}) {
       if (!rt) return { data: { route: ri, vehicles: [], shape: null, stops: ri.stops, realtime: false, note: '伺服器沒有 TDX 金鑰，無法取得公車即時位置', fetchedAt: Date.now() } };
       return { data: { ...(await rt.routeVehicles(ri)), realtime: true } }; },
     // v1.13 店家地點（OSM POI）：搜尋、附近、單一地點、類別
-    'GET /api/v1/poi/search': q => osmCall('poiSearch', { ...q, at: String(Math.floor(Date.now() / 60e3) * 60e3) }, engine.osmPoiSearch),
-    'GET /api/v1/poi/nearby': q => osmCall('poiNearby', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, engine.osmPoiNearby),
-    'GET /api/v1/poi/detail': q => osmCall('poiDetail', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, engine.osmPoiDetail),
+    'GET /api/v1/poi/search': q => osmCall('poiSearch', { ...q, at: String(Math.floor(Date.now() / 60e3) * 60e3) }, viaDb('osmPoiSearch')),
+    'GET /api/v1/poi/nearby': q => osmCall('poiNearby', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, viaDb('osmPoiNearby')),
+    'GET /api/v1/poi/detail': q => osmCall('poiDetail', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, viaDb('osmPoiDetail')),
     // v1.17 停車場剩餘車位、充電槍狀態（TDX，查看時才抓，快取 PLACES_LIVE_TTL_S 秒）：ids＝p:縣市:代碼,e:縣市:代碼
     'GET /api/v1/poi/live': async q => { const ids = String(q.ids || '').split(',').map(s => s.trim()).filter(Boolean); if (!ids.length) throw new ApiError(400, 'MISSING_PARAM', '需要 ids（p:縣市:代碼 或 e:縣市:代碼，逗號分隔）');
       const live = await placesLive(); if (!live) return { data: { available: false, items: {}, note: '伺服器沒有 TDX 金鑰，無法取得即時剩餘車位與充電槍狀態' } };
@@ -94,7 +99,7 @@ export function createApp(cfg, opts = {}) {
     // v1.15 即時路況（TDX 路況資訊 v2）：bbox＝地圖圖層；沒有 bbox＝狀態與統計。快取 1 分鐘
     'GET /api/v1/traffic/flow': q => osmCall('trafficFlow', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, engine.osmTrafficFlow),
     'GET /api/v1/traffic/events': q => engine.osmTrafficEvents(q).then(d => ({ data: d })),
-    'GET /api/v1/osm/search': q => osmCall('search', q, engine.osmSearch),
+    'GET /api/v1/osm/search': q => osmCall('search', q, viaDb('osmSearch')),
     'POST /api/v1/admin/reload': (q, req) => {
       if (!cfg.adminToken || req.headers.authorization !== 'Bearer ' + cfg.adminToken) throw new ApiError(401, 'UNAUTHORIZED', '需要 ADMIN_TOKEN');
       return engine.osmLoad(cfg).catch(e => ({ loaded: false, error: e.message })).then(o => { cache.clear(); tiles.clear(); return { data: { reloaded: true, osm: o } }; });
@@ -107,7 +112,7 @@ export function createApp(cfg, opts = {}) {
     const o = engine.osmInfo ? engine.osmInfo() : { loaded: false };
     return { status: o.loaded ? 'ok' : 'loading', version: pkg.version, uptimeS: Math.round((Date.now() - started) / 1000),
       osm: o,
-      tdx: { configured: tdx.configured, source: src, proxyBase: 'tdx' }, traffic: { pollMin: cfg.traffic ? cfg.traffic.pollMin : 0 }, compute: engine.stats(),
+      tdx: { configured: tdx.configured, source: src, proxyBase: 'tdx' }, traffic: { pollMin: cfg.traffic ? cfg.traffic.pollMin : 0 }, compute: engine.stats(), lookup: lookup ? lookup.stats() : { backend: 'memory' },
       cache: { entries: cache.size, hits: counters.cacheHits, sharedInflight: dedupe.shared, static: stat.stats(), tdx: tdx.stats },
       realtime: rtCache.v ? { ...rtCache.v.stats, entries: rtCache.v.size, callsLastMin: rtCache.v.callsLastMin(), maxCallsPerMin: cfg.realtime.maxCallsPerMin } : null };
   }
@@ -207,7 +212,7 @@ export function createApp(cfg, opts = {}) {
     }
   };
   handler.tileDisk = tileDisk;
-  handler.stat = stat; handler.tdx = tdx; handler.cache = cache; handler.tiles = tiles; handler.backend = engine;
+  handler.stat = stat; handler.tdx = tdx; handler.cache = cache; handler.tiles = tiles; handler.backend = engine; handler.lookup = lookup;
   return handler;
 }
 

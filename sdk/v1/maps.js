@@ -1,4 +1,4 @@
-/*! 台灣通地圖 JavaScript SDK v1.1（taiwantong.maps）— 語法與 Google Maps JavaScript API 相同的常用子集
+/*! 台灣通地圖 JavaScript SDK v1.2（taiwantong.maps）— 語法與 Google Maps JavaScript API 相同的常用子集
  *  <script src="https://你的伺服器/sdk/v1/maps.js"></script>
  *  const map = new taiwantong.maps.Map(document.getElementById('map'), { center: { lat: 25.0478, lng: 121.517 }, zoom: 15 });
  *  new taiwantong.maps.Marker({ position: { lat: 25.0478, lng: 121.517 }, map, title: '台北車站' });
@@ -128,7 +128,9 @@
     pin: ['#D93025', '地點', null], from: ['#16803C', '起點'], to: ['#D32F2F', '終點', 'flag'], via: ['#7B4FC9', '途經點', 'more'], home: ['#1558C8', '家'], work: ['#5B4BB7', '公司'], star: ['#B26A00', '收藏'],
     food: ['#D4570A', '餐飲'], cafe: ['#8A5A35', '咖啡'], store: ['#0F7F8C', '商店'], cart: ['#0B7A6B', '賣場'], fuel: ['#B4540A', '加油站'], charge: ['#1B8043', '充電站'], parking: ['#1967D2', '停車場'], bank: ['#4A5A70', '銀行'],
     health: ['#C5283D', '醫療'], pill: ['#B3337A', '藥局'], bed: ['#7A4BB5', '住宿'], camera: ['#A34700', '景點'], park: ['#2E7D32', '公園'], school: ['#6D4C41', '學校'], temple: ['#A63A1E', '廟宇'], toilet: ['#3F6C8A', '廁所'],
-    bus: ['#16803C', '公車'], metro: ['#1A5FB4', '捷運'], train: ['#34495E', '火車'], transit: ['#1A5FB4', '車站'], bike: ['#8A6D00', '自行車'], car: ['#1967D2', '汽車'], moto: ['#0F7F8C', '機車'], heavy: ['#8A2BB0', '重機'], warn: ['#B26A00', '注意']
+    bus: ['#16803C', '公車'], metro: ['#1A5FB4', '捷運'], train: ['#34495E', '火車'], transit: ['#1A5FB4', '車站'], bike: ['#8A6D00', '自行車'], car: ['#1967D2', '汽車'], moto: ['#0F7F8C', '機車'], heavy: ['#8A2BB0', '重機'], warn: ['#B26A00', '注意'],
+    taxi: ['#9A6B00', '計程車'], truck: ['#0B7A6B', '貨車'], coach: ['#C2410C', '客運'], tram: ['#0E7490', '輕軌'], hsr: ['#C2410C', '高鐵'], ferry: ['#1E6091', '渡輪', 't_ferry'], plane: ['#4361EE', '機場'], gondola: ['#7C3AED', '纜車'],
+    scooter: ['#00796B', '電動滑板車'], walk: ['#2E7D32', '步行'], wheelchair: ['#1558C8', '無障礙'], police: ['#1F4E9E', '警察'], ambulance: ['#C5283D', '急救'], firetruck: ['#B3261E', '消防'], port: ['#1E6091', '港口']
   };
   const markerGlyphName = k => (MARKER_PRESETS[k] ? (MARKER_PRESETS[k][2] === undefined ? k : MARKER_PRESETS[k][2]) : null);
   const MARKER_SHAPES = { pin: '水滴', bubble: '圓角方塊', pushpin: '圖釘', circle: '圓形', square: '方形', flag: '旗子', dot: '圓點', pill: '文字膠囊' };
@@ -168,6 +170,50 @@
     const m = markerSvg(o), [l, t, r, b] = m.box, w = Math.ceil(r - l), h = Math.ceil(b - t);
     return { html: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${l} ${t} ${w} ${h}" font-family="system-ui,sans-serif">${m.svg}</svg>`, w, h, ax: -l, ay: -t, anchorTop: m.anchorTop };
   }
+  const vhN = n => String(+n.toFixed(2)), vhP = (...a) => a.map(x => (typeof x === 'number' ? vhN(x) : x)).join(' ');
+  const vhRect = (x, y, w, h, r) => vhP('M', x + r, y, 'L', x + w - r, y, 'Q', x + w, y, x + w, y + r, 'L', x + w, y + h - r, 'Q', x + w, y + h, x + w - r, y + h, 'L', x + r, y + h, 'Q', x, y + h, x, y + h - r, 'L', x, y + r, 'Q', x, y, x + r, y, 'Z');
+  const vhOval = (x, y, a, b = a) => { const p = a * 0.5523, q = b * 0.5523; return vhP('M', x, y - b, 'C', x + p, y - b, x + a, y - q, x + a, y, 'C', x + a, y + q, x + p, y + b, x, y + b, 'C', x - p, y + b, x - a, y + q, x - a, y, 'C', x - a, y - q, x - p, y - b, x, y - b, 'Z'); };
+  const VEHICLE_INK = { glass: '#22303F', shade: '#00000030', shine: '#FFFFFF40', light: '#FFFFFF', lamp: '#FFE08A', tail: '#FF6B6B', dark: '#27313D', red: '#E5383B', blue: '#2F7BFF', skin: '#F2C9A1', suit: '#33475B' };
+  const vhWheels = (x, w, ys) => ys.flatMap(y => [[vhRect(x - 1.6, y, 4, 7, 1.4), 'dark', 1], [vhRect(x + w - 2.4, y, 4, 7, 1.4), 'dark', 1]]);
+  const vhCar = extra => [...vhWheels(14, 20, [9, 32]), [vhRect(14, 4, 20, 40, 7), 'body', 1], ['M 16.6 17 Q 24 12.6 31.4 17 L 29.4 22.6 L 18.6 22.6 Z', 'glass'], ['M 18.8 34 L 29.2 34 L 31 38.6 Q 24 40.8 17 38.6 Z', 'glass'], [vhRect(18.4, 23.4, 11.2, 9.8, 2), 'shine'], [vhRect(15.6, 4.8, 4.4, 2.6, 1.2), 'lamp'], [vhRect(28, 4.8, 4.4, 2.6, 1.2), 'lamp'], [vhRect(15.6, 41.4, 4.4, 1.8, 0.8), 'tail'], [vhRect(28, 41.4, 4.4, 1.8, 0.8), 'tail'], ...extra];
+  const vhBus = extra => [...vhWheels(13, 22, [8, 34]), [vhRect(13, 2, 22, 44, 4.5), 'body', 1], ['M 15 8.4 Q 24 4.4 33 8.4 L 32 12 L 16 12 Z', 'glass'], [vhRect(16.5, 15, 15, 27, 2), 'shine'], [vhRect(14.6, 2.8, 4.4, 2.2, 1), 'lamp'], [vhRect(29, 2.8, 4.4, 2.2, 1), 'lamp'], ...extra];
+  const vhRail = extra => [[vhRect(14.5, 1.5, 19, 45, 4), 'body', 1], ['M 16.6 8.6 Q 24 4 31.4 8.6 L 30.6 12.4 L 17.4 12.4 Z', 'glass'], ...extra];
+  const vhTruck = extra => [...vhWheels(13.4, 21.2, [5.5, 30, 37.5]), [vhRect(15, 2.5, 18, 13, 4), 'body', 1], ['M 17 8 Q 24 4.6 31 8 L 30.4 11.4 L 17.6 11.4 Z', 'glass'], ...extra];
+  const vhRider = (w, hw, wheel) => [[vhRect(24 - wheel / 2, 2.5, wheel, 12, wheel / 2), 'dark', 1], [vhRect(24 - wheel / 2, 33.5, wheel, 12, wheel / 2), 'dark', 1], [vhRect(24 - w / 2, 9.5, w, 30, w / 2), 'body', 1], [vhRect(24 - hw / 2, 12, hw, 3.2, 1.6), 'dark', 1],
+    ['M 15.4 28 C 15.4 22 19 20.6 24 20.6 C 29 20.6 32.6 22 32.6 28 C 32.6 31 29 32 24 32 C 19 32 15.4 31 15.4 28 Z', 'suit', 1], [vhOval(24, 24.6, 5.4, 5.8), 'light', 1], ['M 19.6 22.6 Q 24 17.8 28.4 22.6 Q 24 21 19.6 22.6 Z', 'glass'], [vhOval(24, 6, 1.7), 'lamp']];
+  const VEHICLE_ICONS = {
+    arrow: { label: '箭頭', color: '#1A6CF0', shapes: [['M 24 4 L 41 42 L 24 33.6 L 7 42 Z', 'body', 1], ['M 24 4 L 24 33.6 L 7 42 Z', 'shine']] },
+    car: { label: '汽車', color: '#1967D2', shapes: vhCar([]) },
+    taxi: { label: '計程車', color: '#F2B705', shapes: vhCar([[vhRect(19.4, 25.6, 9.2, 5, 1.6), 'light'], [vhRect(21, 27.2, 6, 1.8, 0.6), 'dark']]) },
+    van: { label: '廂型車', color: '#5B6B7F', shapes: [...vhWheels(13.4, 21.2, [8, 33]), [vhRect(13.4, 3, 21.2, 42, 5), 'body', 1], ['M 15.6 11 Q 24 6.4 32.4 11 L 31 15.6 L 17 15.6 Z', 'glass'], [vhRect(17, 18, 14, 23, 2), 'shine'], [vhRect(15, 3.8, 4.4, 2.4, 1), 'lamp'], [vhRect(28.6, 3.8, 4.4, 2.4, 1), 'lamp']] },
+    truck: { label: '貨車', color: '#0B7A6B', shapes: vhTruck([[vhRect(13.4, 17, 21.2, 29, 2), 'light', 1], [vhRect(15.4, 19, 17.2, 25, 1), 'shade']]) },
+    moto: { label: '機車', color: '#0F8B8D', shapes: vhRider(8.4, 20, 4) },
+    heavy: { label: '大型重機', color: '#8A2BB0', shapes: [...vhRider(11.5, 25, 5.6), [vhRect(19, 34.5, 3, 7, 1.4), 'dark'], [vhRect(26, 34.5, 3, 7, 1.4), 'dark']] },
+    scooter: { label: '電動滑板車', color: '#00A67E', shapes: [[vhRect(22.4, 4, 3.2, 8, 1.6), 'dark', 1], [vhRect(20, 9, 8, 33, 3.6), 'body', 1], [vhRect(15, 9.4, 18, 3, 1.5), 'dark', 1], [vhOval(24, 26, 8.6, 5.4), 'suit', 1], [vhOval(24, 24.8, 4.8, 5.2), 'light', 1]] },
+    bike: { label: '自行車', color: '#B07D00', shapes: vhRider(3.4, 17, 2.8) },
+    walk: { label: '行人', color: '#2E7D32', shapes: [['M 24 3 L 31 13 L 17 13 Z', 'body', 1], [vhOval(24, 27, 14.5, 8.6), 'body', 1], [vhOval(24, 26, 7.4, 7.8), 'skin', 1], ['M 16.6 26 C 16.6 17.6 31.4 17.6 31.4 26 C 29 22.6 19 22.6 16.6 26 Z', 'dark']] },
+    bus: { label: '公車', color: '#16803C', shapes: vhBus([[vhRect(19, 18, 10, 7, 1.6), 'light'], [vhRect(19, 30, 10, 7, 1.6), 'light']]) },
+    coach: { label: '客運', color: '#C2410C', shapes: vhBus([['M 13 26 L 35 18 L 35 23 L 13 31 Z', 'light'], ['M 13 34 L 35 26 L 35 28 L 13 36 Z', 'light']]) },
+    tram: { label: '輕軌', color: '#0891B2', shapes: vhRail([[vhRect(17.4, 15, 13.2, 12, 2), 'shine'], [vhRect(17.4, 31, 13.2, 12, 2), 'shine'], [vhRect(14.5, 28, 19, 2, 0.6), 'dark'], ['M 20 18 L 28 18 L 24 24 Z', 'light']]) },
+    metro: { label: '捷運', color: '#1A5FB4', shapes: vhRail([[vhRect(14.5, 15, 19, 3.6, 0.4), 'light'], [vhRect(17.6, 21, 12.8, 8, 1.6), 'shine'], [vhRect(17.6, 32, 12.8, 8, 1.6), 'shine'], [vhRect(14.5, 42, 19, 2, 0.4), 'light']]) },
+    train: { label: '火車', color: '#34495E', shapes: vhRail([['M 14.5 15 L 33.5 15 L 24 23 Z', 'lamp'], [vhRect(17.6, 26, 12.8, 7, 1.6), 'shine'], [vhRect(17.6, 36, 12.8, 7, 1.6), 'shine']]) },
+    hsr: { label: '高鐵', color: '#E8590C', shapes: [['M 24 1 C 30 5 33.6 12 33.6 21 L 33.6 44 Q 33.6 47 30.6 47 L 17.4 47 Q 14.4 47 14.4 44 L 14.4 21 C 14.4 12 18 5 24 1 Z', 'light', 1], ['M 14.4 22 C 16.4 27 17.4 33 17.4 47 Q 14.4 47 14.4 44 Z', 'body', 1], ['M 33.6 22 C 31.6 27 30.6 33 30.6 47 Q 33.6 47 33.6 44 Z', 'body', 1], ['M 24 2.4 C 27 5 29 8 30 11 L 18 11 C 19 8 21 5 24 2.4 Z', 'body'], ['M 18.6 14 Q 24 11 29.4 14 L 28.4 18.6 L 19.6 18.6 Z', 'glass']] },
+    ferry: { label: '渡輪', color: '#1E6091', shapes: [['M 24 1 C 31 7 35.4 15 35.4 24 L 33.4 45 Q 24 47.6 14.6 45 L 12.6 24 C 12.6 15 17 7 24 1 Z', 'body', 1], ['M 24 6.4 C 29 11 31.6 17 31.6 24 L 30.2 42 Q 24 43.6 17.8 42 L 16.4 24 C 16.4 17 19 11 24 6.4 Z', 'light'], [vhRect(19, 19, 10, 16, 2.4), 'body'], ['M 20 20.4 L 28 20.4 L 27 24 L 21 24 Z', 'glass'], [vhOval(24, 30, 2.6), 'red']] },
+    plane: { label: '飛機', color: '#4361EE', shapes: [['M 24 1.6 C 26.6 4 27.4 8 27.4 12 L 27.4 17.6 L 46 29 L 46 33 L 27.4 27.6 L 26.6 38 L 32.6 42.6 L 32.6 45.6 L 24 43.4 L 15.4 45.6 L 15.4 42.6 L 21.4 38 L 20.6 27.6 L 2 33 L 2 29 L 20.6 17.6 L 20.6 12 C 20.6 8 21.4 4 24 1.6 Z', 'body', 1], ['M 22 8.6 Q 24 5.6 26 8.6 L 25.6 11 L 22.4 11 Z', 'light']] },
+    police: { label: '警車', color: '#1F4E9E', shapes: vhCar([[vhRect(17.4, 25.6, 6.6, 4.4, 1.2), 'red'], [vhRect(24, 25.6, 6.6, 4.4, 1.2), 'light']]) },
+    ambulance: { label: '救護車', color: '#D62839', shapes: [...vhWheels(13.4, 21.2, [8, 33]), [vhRect(13.4, 3, 21.2, 42, 4.5), 'body', 1], ['M 15.6 10 Q 24 5.8 32.4 10 L 31 14 L 17 14 Z', 'glass'], [vhRect(15.6, 19, 16.8, 23, 2), 'light'], ['M 22 23 L 26 23 L 26 28 L 31 28 L 31 32 L 26 32 L 26 37 L 22 37 L 22 32 L 17 32 L 17 28 L 22 28 Z', 'red'], [vhRect(17, 15.6, 6, 2.4, 1), 'blue'], [vhRect(25, 15.6, 6, 2.4, 1), 'blue']] },
+    firetruck: { label: '消防車', color: '#C1121F', shapes: vhTruck([[vhRect(13.4, 16.4, 21.2, 29.6, 2), 'body', 1], [vhRect(19, 18.6, 2, 25, 0.6), 'light'], [vhRect(27, 18.6, 2, 25, 0.6), 'light'], ...[21, 26, 31, 36, 41].map(y => [vhRect(19, y, 10, 1.6, 0.4), 'light']), [vhRect(17, 13, 6, 2.2, 1), 'blue'], [vhRect(25, 13, 6, 2.2, 1), 'blue']]) }
+  };
+  const vehicleOf = k => (Object.prototype.hasOwnProperty.call(VEHICLE_ICONS, k) ? VEHICLE_ICONS[k] : VEHICLE_ICONS.arrow);
+  const vehicleForMode = m => (['car', 'moto', 'heavy', 'bike', 'walk'].includes(m) ? m : 'arrow');
+  const vhEsc = s => String(s).replace(/[^#\w(),.% -]/g, '');
+  function vehicleSvg({ vehicle = 'car', color = '', rotation = 0, size = 48 } = {}) {
+    const v = vehicleOf(vehicle), body = vhEsc(color || v.color), k = (+size || 48) / 48, r = +rotation || 0, ink = c => (c === 'body' ? body : VEHICLE_INK[c]);
+    const paint = c => { const x = ink(c); return x.length === 9 ? `fill="${x.slice(0, 7)}" fill-opacity="${(parseInt(x.slice(7), 16) / 255).toFixed(2)}"` : `fill="${x}"`; };
+    const sil = v.shapes.filter(s => s[2]).map(s => s[0]).join(' ');
+    return `<g transform="rotate(${r.toFixed(1)}) scale(${k.toFixed(3)}) translate(-24 -24)"><path d="${sil}" fill="#000" fill-opacity=".22" stroke="#000" stroke-opacity=".10" stroke-width="6" stroke-linejoin="round" transform="translate(0 1.2)"/><path d="${sil}" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>${v.shapes.map(s => `<path d="${s[0]}" ${paint(s[1])}/>`).join('')}</g>`;
+  }
+  function vehicleHtml(o = {}) { const s = Math.ceil((+o.size || 48) * 1.5); return { html: `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${vehicleSvg(o)}</svg>`, w: s, h: s, ax: s / 2, ay: s / 2, anchorTop: (+o.size || 48) / 2 }; }
   const MARKER_GLYPHS = { from: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z',
     flag: 'M6 21V4M6 4h11l-2 4 2 4H6',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -198,7 +244,22 @@
     car: 'M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2M7.5 13.5h.01M16.5 13.5h.01M5 11h14',
     moto: 'M5 17a3 3 0 1 0 0-.01M19 17a3 3 0 1 0 0-.01M5 17l4-7h5l2 4h3M12 10l-1-3h3',
     heavy: 'M5 16a3.5 3.5 0 1 0 0-.01M19 16a3.5 3.5 0 1 0 0-.01M5 16l3-5h4l2 2h3l2 3M8 11l1-3h4l3 3M16 8l2 0',
-    warn: 'M12 3 2.5 20h19L12 3zM12 10v4.5M12 17.2v.3' };
+    warn: 'M12 3 2.5 20h19L12 3zM12 10v4.5M12 17.2v.3',
+    taxi: 'M5 17V12l2-5h10l2 5v5M5 17h14M5 17v2M19 17v2M7.5 14.5h.01M16.5 14.5h.01M5 12h14M10 7V4h4v3',
+    truck: 'M2 6h11v11H2zM13 10h4.5l3.5 4v3h-8M6.5 19.5a2 2 0 1 0 0-.01M17 19.5a2 2 0 1 0 0-.01',
+    coach: 'M3 6h16a2 2 0 0 1 2 2v9H3zM3 12h18M8 6v6M13 6v6M6.5 19.5a1.5 1.5 0 1 0 0-.01M17 19.5a1.5 1.5 0 1 0 0-.01',
+    tram: 'M8 2h8M12 2v4M8 6h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6 11h12M9 14h.01M15 14h.01M8 21l2-4M16 21l-2-4',
+    hsr: 'M3 7h9c5 0 9 4 9 7a3 3 0 0 1-3 3H3M3 12h7l1-5M14 8v4h5M3 20.5h18',
+    t_ferry: 'M3 17c2 2 4 2 6 0s4-2 6 0 4 2 6 0M5 14l1-5h12l1 5M12 4v5',
+    plane: 'M12 3v18M12 9 3 14v2l9-2.5L21 16v-2l-9-5M9 21l3-2 3 2',
+    gondola: 'M3 6 21 3M12 4.5V9M6 9h12v7a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM6 13.5h12M12 9v4.5',
+    scooter: 'M6.5 19a2 2 0 1 0 0-.01M18.5 19a2 2 0 1 0 0-.01M8.5 19h6c0-3 1.5-4.5 4-5L16 4h-3',
+    walk: 'M13 4.5a1.5 1.5 0 1 0 0-.01M10 21l2-6 3 3v3M9 12l2-4 3 1 2 3M12 15l-1-4',
+    wheelchair: 'M10 4.5a1.2 1.2 0 1 0 0-.01M10 7.5v6h5.5l2.5 5.5 2-.8M10 10h4.5M7.5 11.5a5 5 0 1 0 6.8 5.8',
+    police: 'M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM12 8l1.2 2.5 2.8.3-2 1.9.5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-1.9 2.8-.3z',
+    ambulance: 'M2 7h11v10H2zM13 10h4.5l3.5 4v3h-8M7.5 9.5v5M5 12h5M6.5 19.5a2 2 0 1 0 0-.01M17 19.5a2 2 0 1 0 0-.01',
+    firetruck: 'M2 10h11v7H2zM13 10h4.5l3.5 4v3h-8M2 6l11-2M2 8.5l11-2M5 5.5v2.5M9 4.7v2.5M6.5 19.5a2 2 0 1 0 0-.01M17 19.5a2 2 0 1 0 0-.01',
+    port: 'M12 7.5a2 2 0 1 0 0-.01M12 9.5V21M8 12h8M4 14c0 4 3.5 7 8 7s8-3 8-7M4 14l-1.5 2M4 14l2 1.5M20 14l1.5 2M20 14l-2 1.5' };
   /* @end:map-styles */
   // 道路寬度（像素；乘上縮放係數）
   const ROAD_W = { motorway: 3.2, trunk: 2.8, primary: 2.4, secondary: 2, tertiary: 1.8, motorway_link: 1.6, trunk_link: 1.5, primary_link: 1.4, secondary_link: 1.3, tertiary_link: 1.2, unclassified: 1.4, residential: 1.3, road: 1.2, living_street: 1.2, busway: 1.2, service: 0.9, escape: 0.9, track: 0.9, pedestrian: 1, footway: 0.7, path: 0.7, cycleway: 0.8, steps: 0.8, ferry: 1 };
@@ -406,7 +467,7 @@
     }
     _detach() { if (this._el) this._el.remove(); this._el = null; }
     _anchor() { const i = this._o.icon; if (i && typeof i === 'object' && i.anchor) return [i.anchor.x, i.anchor.y]; if (i && typeof i === 'object' && i.path != null) return [0, 0]; if (i && typeof i === 'object' && i.scaledSize) return [i.scaledSize.width / 2, i.scaledSize.height]; return i ? [16, 32] : [this._b.ax, this._b.anchorTop]; }
-    get _b() { const o = this._o, L = o.label; return this._bc || (this._bc = markerHtml({ ...o, glyph: glyphPath(o), label: L && typeof L === 'object' ? L.text : L, labelColor: L && typeof L === 'object' ? L.color : undefined })); }
+    get _b() { const o = this._o, L = o.label; return this._bc || (this._bc = o.vehicle ? vehicleHtml({ vehicle: o.vehicle, color: o.color, size: (+o.vehicleSize || 40) * (+o.scale || 1) * (o.selected ? 1.2 : 1), rotation: o.rotation }) : markerHtml({ ...o, glyph: glyphPath(o), label: L && typeof L === 'object' ? L.text : L, labelColor: L && typeof L === 'object' ? L.color : undefined })); }
     _render() {
       this._bc = null; if (!this._el) return; const i = this._o.icon, L = i ? this._o.label : null; let h;
       if (i && typeof i === 'object' && i.path === SymbolPath.CIRCLE) { const r = (i.scale || 6); h = `<svg width="${2 * r + 4}" height="${2 * r + 4}" style="position:absolute;left:${-r - 2}px;top:${-r - 2}px"><circle cx="${r + 2}" cy="${r + 2}" r="${r}" fill="${esc(i.fillColor || '#4285F4')}" fill-opacity="${i.fillOpacity ?? 1}" stroke="${esc(i.strokeColor || '#fff')}" stroke-width="${i.strokeWeight ?? 2}"/></svg>`; }
@@ -420,6 +481,7 @@
     getTitle() { return this._o.title; } setTitle(t) { this._o.title = t; this._render(); }
     getIcon() { return this._o.icon; } setIcon(i) { this._o.icon = i; this._render(); this._redraw(); }
     getLabel() { return this._o.label; } setLabel(l) { this._o.label = l; this._render(); }
+    setVehicle(v) { this.setOptions({ vehicle: v }); } getRotation() { return +this._o.rotation || 0; } setRotation(d) { this.setOptions({ rotation: +d || 0 }); }
     setPreset(p) { this.setOptions({ preset: p }); } setShape(v) { this.setOptions({ shape: v }); } setSelected(v) { this.setOptions({ selected: !!v }); } getSelected() { return !!this._o.selected; }
     getVisible() { return this._o.visible !== false; } setVisible(v) { this._o.visible = !!v; this._redraw(); }
     getDraggable() { return !!this._o.draggable; } setDraggable(v) { this._o.draggable = !!v; }
@@ -633,9 +695,10 @@
   }
 
   global.taiwantong = global.taiwantong || {};
-  global.taiwantong.maps = { version: '1.1.0', Map, LatLng, LatLngBounds, Point, Size, MVCObject, MVCArray, Marker, Polyline, Polygon, Circle, Rectangle, InfoWindow, OverlayView, TrafficLayer, SymbolPath,
+  global.taiwantong.maps = { version: '1.2.0', Map, LatLng, LatLngBounds, Point, Size, MVCObject, MVCArray, Marker, Polyline, Polygon, Circle, Rectangle, InfoWindow, OverlayView, TrafficLayer, SymbolPath,
     DirectionsService, PlannerService, DirectionsRenderer, DirectionsStatus, TravelMode, Geocoder, GeocoderStatus: { OK: 'OK', ZERO_RESULTS: 'ZERO_RESULTS', ERROR: 'ERROR' }, MapTypeId: { ROADMAP: 'roadmap', ...Object.fromEntries(MAP_STYLE_NAMES.map(k => [k.toUpperCase(), k])) },
     mapStyles: MAP_STYLE_NAMES.map(name => ({ name, label: MAP_STYLES[name].label, dark: MAP_STYLES[name].dark, swatch: { land: MAP_STYLES[name].land, water: MAP_STYLES[name].water, green: MAP_STYLES[name].green[1], road: MAP_STYLES[name].roads.motorway, casing: MAP_STYLES[name].casing } })),
+    vehicleIcons: Object.entries(VEHICLE_ICONS).map(([name, v]) => ({ name, label: v.label, color: v.color })),
     markerPresets: Object.entries(MARKER_PRESETS).map(([name, [color, label]]) => ({ name, label, color })), markerShapes: Object.entries(MARKER_SHAPES).map(([name, label]) => ({ name, label })),
     ControlPosition: { TOP_LEFT: 1, TOP_CENTER: 2, TOP_RIGHT: 3, LEFT_TOP: 5, RIGHT_TOP: 7, LEFT_CENTER: 4, RIGHT_CENTER: 8, LEFT_BOTTOM: 6, RIGHT_BOTTOM: 9, BOTTOM_LEFT: 10, BOTTOM_CENTER: 11, BOTTOM_RIGHT: 12 },
     event, geometry: { spherical, encoding }, _internal: { projX, projY, unX, unY, tileLon, tileLat } };

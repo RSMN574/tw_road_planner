@@ -5,6 +5,7 @@ import '../../data/settings.dart';
 import '../../map/map_icons.dart';
 import '../../map/map_palettes.g.dart';
 import '../../map/map_style.dart';
+import '../../map/vehicles.g.dart';
 
 Color _c(String hex) => Color(int.parse(hex.substring(1), radix: 16) | 0xff000000);
 
@@ -29,6 +30,33 @@ class MarkerShapePicker extends StatelessWidget {
         for (final s in MarkerShape.values)
           _Option(label: s.label, selected: (MarkerShape.values.asNameMap()[settings.markerShape] ?? MarkerShape.pin) == s, onTap: () => settings.setMarkerShape(s.name), child: Center(child: CustomPaint(size: MapIcons.smallSize, painter: _Pin(s)))),
       ]);
+}
+
+/// 導航中代表自己的圖標；種類多，橫向捲動。
+class VehiclePicker extends StatelessWidget {
+  const VehiclePicker({super.key, required this.settings});
+  final AppSettings settings;
+  @override
+  Widget build(BuildContext context) {
+    final now = vehicleArt.containsKey(settings.navVehicle) ? settings.navVehicle : 'auto';
+    Widget item(String k, String label, Widget child) => Padding(padding: const EdgeInsets.only(right: 8), child: SizedBox(width: 92, child: _Option(label: label, selected: now == k, onTap: () => settings.setNavVehicle(k), child: Center(child: child))));
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+      child: Row(children: [
+        item('auto', '依交通方式', const Icon(Icons.swap_horiz_rounded, size: 32)),
+        for (final MapEntry(key: k, value: v) in vehicleArt.entries) item(k, v.label, CustomPaint(size: const Size(46, 46), painter: _Vehicle(k))),
+      ]),
+    );
+  }
+}
+
+class _Vehicle extends CustomPainter {
+  const _Vehicle(this.kind);
+  final String kind;
+  @override
+  void paint(Canvas c, Size s) => MapIcons.drawVehicle(c, s, kind);
+  @override
+  bool shouldRepaint(_Vehicle old) => old.kind != kind;
 }
 
 class _Grid extends StatelessWidget {

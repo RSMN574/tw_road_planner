@@ -46,6 +46,8 @@ class SettingsPage extends StatelessWidget {
         head('標記外形'),
         MarkerShapePicker(settings: s),
         head('導航'),
+        VehiclePicker(settings: s),
+        SwitchListTile(value: s.glass, onChanged: s.setGlass, title: const Text('玻璃效果'), subtitle: const Text('導航卡片半透明；畫面不順或想省電時可關閉')),
         SwitchListTile(value: s.voice, onChanged: s.setVoice, title: const Text('語音播報'), subtitle: Text(app.voice.unavailable ?? '使用手機內建的中文語音')),
         ListTile(enabled: s.voice, title: const Text('試聽'), leading: const Icon(Icons.volume_up_outlined), onTap: () => app.voice.say(const Announcement('前方200公尺，右轉，進入臺灣大道', 3, 'test'), force: true)),
         SwitchListTile(value: s.headingUp, onChanged: s.setHeadingUp, title: const Text('車頭朝上'), subtitle: const Text('關閉時固定北方朝上')),

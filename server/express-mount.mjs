@@ -28,7 +28,7 @@ export function busPlanner(opts = {}) {
     ADMIN_TOKEN: E('ADMIN_TOKEN', ''), CORS_ORIGINS: E('CORS_ORIGINS', ''), TDX_CACHE_MS: E('TDX_CACHE_MS', '15000'),
     TDX_UPSTREAM: E('TDX_UPSTREAM', 'https://tdx.transportdata.tw/api/basic/v2'),
     // v1.24 大眾運輸：BUS_PLANNER_TRANSIT_CITY／METRO／RAIL（沒設定時照 transit-sync 寫的 selection.json）、TRANSIT_SOURCE（tdx／mysql）、TRANSIT_SYNC_HOURS（預設 0＝不自動同步，用排程跑 transit-sync）
-    ...Object.fromEntries(['TRANSIT_CITY', 'TRANSIT_METRO', 'TRANSIT_RAIL', 'TRANSIT_MAX_WALK_M', 'TRANSIT_SOURCE'].filter(k => E(k) !== undefined).map(k => [k, E(k)])),
+    ...Object.fromEntries(['TRANSIT_CITY', 'TRANSIT_METRO', 'TRANSIT_RAIL', 'TRANSIT_MAX_WALK_M', 'TRANSIT_SOURCE', 'LOOKUP_DB', 'LOOKUP_DB_NAME', 'LOOKUP_DB_TIMEOUT_MS'].filter(k => E(k) !== undefined).map(k => [k, E(k)])),
     TRAFFIC_POLL_MIN: E('TRAFFIC_POLL_MIN', '5'),             // v1.26 即時路況：每 5 分鐘向 TDX 更新（一次 13 個呼叫）；0＝關閉
     TRANSIT_SYNC_HOURS: E('TRANSIT_SYNC_HOURS', '0'), ...(opts.env || {})
   });

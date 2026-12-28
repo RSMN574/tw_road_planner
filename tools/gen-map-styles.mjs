@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { MAP_STYLES } from '../js/map-styles.js';
 import { MARKER_PRESETS, markerGlyphName } from '../js/map-markers.js';
+import { LANE_GLYPHS } from '../js/lanes.js';
+import { VEHICLE_ICONS, VEHICLE_INK } from '../js/vehicle-icons.js';
 import { iconPath } from '../js/ui-icons.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), read = f => readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n?/g, '\n');
@@ -13,7 +15,7 @@ const A = '  /* @gen:map-styles（tools/gen-map-styles.mjs 產生，請改 js/ma
 // ---- SDK：把兩個模組的內容（去掉 export 與整行註解）放進 maps.js 的標記之間
 export function sdkSource(old) {
   const i = old.indexOf('  /* @gen:map-styles'), j = old.indexOf(Z); if (i < 0 || j < i) throw new Error('sdk/v1/maps.js 找不到 @gen:map-styles 標記');
-  const body = ['js/map-styles.js', 'js/map-markers.js'].map(read).join('\n').split('\n').filter(l => l.trim() && !/^\s*\/\//.test(l)).map(l => '  ' + l.replace(/^export /, '')).join('\n');
+  const body = ['js/map-styles.js', 'js/map-markers.js', 'js/vehicle-icons.js'].map(read).join('\n').split('\n').filter(l => l.trim() && !/^\s*\/\//.test(l)).map(l => '  ' + l.replace(/^export /, '')).join('\n');
   const glyphs = [...new Set(Object.keys(MARKER_PRESETS).map(markerGlyphName).filter(Boolean))].map(k => { const d = iconPath(k); if (!d) throw new Error('ui-icons.js 沒有圖案：' + k); return `${k}: '${d}'`; });
   return old.slice(0, i) + A + body + `\n  const MARKER_GLYPHS = { ${glyphs.join(',\n    ')} };\n` + old.slice(j);
 }
@@ -53,7 +55,27 @@ ${Object.entries(MARKER_PRESETS).map(([k, [c]]) => `  ${D(k)}: 0xff${c.slice(1).
 };
 `;
 }
-export const OUTPUTS = { 'sdk/v1/maps.js': () => sdkSource(read('sdk/v1/maps.js')), 'flutter/taiwantong_app/lib/map/map_palettes.g.dart': dartSource };
+// ---- App：俯視車輛、車道箭頭（路徑只有 M L Q C Z，由 lib/map/vector_path.dart 解析）
+export function dartVehicles() {
+  for (const d of [...Object.values(VEHICLE_ICONS).flatMap(v => v.shapes.map(s => s[0])), ...Object.values(LANE_GLYPHS)]) if (!/^[MLQCZ\d\s.-]+$/.test(d)) throw new Error('路徑只能用 M L Q C Z：' + d);
+  const argb = h => '0x' + (h.length === 9 ? h.slice(7) + h.slice(1, 7) : 'ff' + h.slice(1)).toLowerCase();
+  return `// 自動產生，請勿手改：改 js/vehicle-icons.js、js/lanes.js 後執行 node tools/gen-map-styles.mjs
+// ignore_for_file: lines_longer_than_80_chars
+
+/// 俯視的車輛圖標（48×48、車頭朝上）。形狀：(路徑, 顏色；null＝車身色, 是否屬於外輪廓)。
+typedef VehicleShape = (String, int?, bool);
+
+const vehicleArt = <String, ({String label, int color, List<VehicleShape> shapes})>{
+${Object.entries(VEHICLE_ICONS).map(([k, v]) => `  ${D(k)}: (label: ${D(v.label)}, color: ${argb(v.color)}, shapes: [\n${v.shapes.map(([d, c, o]) => `    (${D(d)}, ${c === 'body' ? 'null' : argb(VEHICLE_INK[c])}, ${!!o}),`).join('\n')}\n  ]),`).join('\n')}
+};
+
+/// 車道箭頭（24×24，箭柱在 x=12）。
+const laneGlyphs = <String, String>{
+${Object.entries(LANE_GLYPHS).map(([k, d]) => `  ${D(k)}: ${D(d)},`).join('\n')}
+};
+`;
+}
+export const OUTPUTS = { 'flutter/taiwantong_app/lib/map/vehicles.g.dart': dartVehicles, 'sdk/v1/maps.js': () => sdkSource(read('sdk/v1/maps.js')), 'flutter/taiwantong_app/lib/map/map_palettes.g.dart': dartSource };
 export function outOfSync() { return Object.entries(OUTPUTS).filter(([f, make]) => !existsSync(path.join(ROOT, f)) || read(f) !== make()).map(([f]) => f); }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

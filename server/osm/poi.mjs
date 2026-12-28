@@ -224,12 +224,24 @@ function textSearch(X, nq, words, near, cat) {
   return { set, alts, anchor, where };
 }
 // q：查詢字串；near：[lat, lon]；category：類別代碼；openNow；limit
-export function searchPois(X, { q = '', near = null, category = null, openNow = false, limit = 15, now = Date.now(), bbox = null } = {}) {
+// 查詢字串 → 正規化的字串、詞、類別（MySQL 查詢用同一份解析決定要取哪些候選）
+export function parsePoiQuery(q, category = null) {
   let nq = norm(String(q).replace(DROP, '')); const words = String(q).trim().split(/\s+/).map(w => norm(w.replace(DROP, ''))).filter(Boolean);
-  let cat = category && CATEGORIES[category] ? category : null, mode = 'text', anchorName = null;
+  let cat = category && CATEGORIES[category] ? category : null, mode = 'text';
   if (!cat && CAT_WORDS.has(nq)) { cat = CAT_WORDS.get(nq); mode = 'category'; }
   if (!cat && words.length > 1 && CAT_WORDS.has(words[words.length - 1])) { cat = CAT_WORDS.get(words.pop()); nq = words.join(''); }   // 「信義區 加油站」
   if (!cat && words.length > 1 && CAT_WORDS.has(words[0])) { cat = CAT_WORDS.get(words.shift()); nq = words.join(''); }                // 「加油站 信義區」
+  return { nq, words, cat, mode };
+}
+// 文字搜尋會用到的所有詞（含品牌同義詞）：textSearch 的 termHits 只會查這些
+export function poiTerms({ nq, words }) {
+  const t = new Set(SYN.get(nq) || [nq]); if (words.length > 1) for (const w of [...words, words.slice(0, -1).join('')]) for (const a of SYN.get(w) || [w]) t.add(a);
+  t.delete(''); return [...t];
+}
+// 一筆地點可以被搜尋到的欄位（正規化）：名稱、品牌、英文、別名、料理類型
+export const poiFields = (D, i) => [...new Set([D.name[i], D.brand[i], D.en[i], ...String(D.alt[i] || '').split('|'), ...(D.cuis ? String(D.cuis[i] || '').split('|') : [])].map(norm).filter(Boolean))];
+export function searchPois(X, { q = '', near = null, category = null, openNow = false, limit = 15, now = Date.now(), bbox = null } = {}) {
+  let { nq, words, cat, mode } = parsePoiQuery(q, category), anchorName = null;
   let scored = [];
   if (mode === 'category' || (!nq && cat)) {
     if (!near) return { results: [], mode: 'category', category: cat, note: '用類別找需要位置（地圖中心或 GPS）' };

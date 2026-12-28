@@ -38,6 +38,8 @@ export function readConfig(env = process.env) {
                explicit: ['TRANSIT_CITY', 'TRANSIT_METRO', 'TRANSIT_RAIL'].some(k => env[k] !== undefined && env[k] !== ''),
                // set＝逐項判斷：只設 METRO 時，公車與軌道仍照 selection.json（曾因此整個公車都沒載入）
                set: { city: !!env.TRANSIT_CITY, metro: !!env.TRANSIT_METRO, rail: !!env.TRANSIT_RAIL }, source: String(env.TRANSIT_SOURCE || 'tdx').toLowerCase() },
+    // v1.27 地點與路名查詢：LOOKUP_DB=mysql 時由主執行緒直接問 MySQL（不和路線計算排隊；先 npm run lookup:sync）；沒設＝記憶體查詢
+    lookup: { mysql: String(env.LOOKUP_DB || '').toLowerCase() === 'mysql', database: env.LOOKUP_DB_NAME || 'bus_planner', timeoutMs: Math.max(100, num(env.LOOKUP_DB_TIMEOUT_MS, 800)) },
     adminToken: env.ADMIN_TOKEN || '', watch: bool(env.WATCH_DATA, false), log: bool(env.LOG, true),
     // 路線計算放到背景執行緒（worker_threads）：0＝在主執行緒同步計算；N＝N 個背景執行緒，每個各載入一份全台 OSM 道路圖（記憶體約 N 倍）
     workers: Math.max(0, Math.min(16, num(env.WORKERS, 0) | 0)), workerTimeoutMs: num(env.WORKER_TIMEOUT_MS, 60000),

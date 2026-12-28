@@ -13,8 +13,9 @@ export const VoiceTemplates = {
     const d = st.dir === 'left' ? '左' : st.dir === 'right' ? '右' : '';
     switch (st.turnType) { case 'uturn': return '迴轉'; case 'sharp': return `向${d || '右'}後方轉彎`; case 'slight': return `稍微向${d || '右'}轉`; case 'turn': return st.twoStage === 'yes' && d === '左' ? '兩段式左轉' : `${d || '右'}轉`; default: return '直行'; }
   },
+  lane(st) { return st.lanes && st.lanes.source === 'osm' && st.lanes.text ? `，${st.lanes.text}` : ''; },   // 只念 OSM 登錄的標線；推估的只顯示在畫面上
   road(st) { return st.roadName ? `進入${st.roadName}` : ''; },
-  ahead(st, d) { if (st.turnType === 'waypoint') return `前方${this.dist(d)}，即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? `前方${this.dist(d)}，即將抵達目的地` : `前方${this.dist(d)}，${this.action(st)}${st.roadName ? '，' + this.road(st) : ''}`; },
+  ahead(st, d) { if (st.turnType === 'waypoint') return `前方${this.dist(d)}，即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? `前方${this.dist(d)}，即將抵達目的地` : `前方${this.dist(d)}，${this.action(st)}${st.roadName ? '，' + this.road(st) : ''}${this.lane(st)}`; },
   now(st) { if (st.turnType === 'waypoint') return `即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? '即將抵達目的地' : `現在${this.action(st)}${st.roadName ? '，' + this.road(st) : ''}`; },
   start(total, remS, firstRoad) { return `開始導航，${firstRoad ? '沿' + firstRoad + '行駛，' : ''}全程約${this.dist(total)}，預計${this.minutes(remS)}`; },
   offroute: () => '您已偏離路線', rerouting: () => '正在重新規劃路線', rerouted: () => '已重新規劃路線', arrived: () => '您已抵達目的地',

@@ -61,6 +61,16 @@ void main() {
         expect(js, matches(RegExp('\\b$n: ')), reason: n);
       }
     });
+    test('車輛圖標：名稱和 JavaScript SDK 相同；方向改變時標記會更新', () {
+      final js = File('../../sdk/v1/maps.js').readAsStringSync(), i = js.indexOf('const VEHICLE_ICONS'), block = js.substring(i, js.indexOf('\n  };', i) + 1);
+      final names = RegExp(r'"?(\w+)"?: ?\{ ?"?label').allMatches(block).map((m) => m[1]).toSet();
+      expect(VehicleIcon.values.map((e) => e.name).toSet(), names);
+      expect(BitmapDescriptor.vehicle(VehicleIcon.taxi, size: 48).toJson(), {'vehicle': 'taxi', 'vehicleSize': 48.0});
+      final m = Marker(markerId: const MarkerId('a'), position: const LatLng(25, 121), icon: BitmapDescriptor.vehicle(VehicleIcon.bus)), r = m.copyWith(rotationParam: 90);
+      expect(m.toJson().containsKey('rotation'), isFalse);
+      expect(r.toJson()['rotation'], 90.0);
+      expect(r, isNot(m));
+    });
     test('initArgs 帶樣式；重機有自己的代碼；點替代路線會通知', () {
       int? picked;
       final w = TaiwantongMap(serverUrl: 'http://x', initialCameraPosition: const CameraPosition(target: LatLng(25, 121)), mapStyle: TaiwantongMapStyle.retro, onRouteSelected: (i) => picked = i);

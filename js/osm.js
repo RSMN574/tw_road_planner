@@ -102,7 +102,7 @@ export function osmRouteObj(sr, color, label) {
   const coords = sr.geometry.map(([lo, la]) => lonLatToWorld(lo, la)), T = sr.timing || {};
   const route = { coords, _ll: sr.geometry, distance: sr.distanceM, _osm: sr, _plain: true, _color: color, _label: label, _segs: null };
   route._man = (sr.steps || []).map(s => ({ index: Math.min(s.index, coords.length - 1), roadName: s.road || '', turnAngle: s.angle || 0, turnType: s.type, dir: s.dir || '', distanceFromPrev: s.distanceFromPrev || 0,
-    wp: s.waypoint || 0, twoStage: s.twoStage || '', spd: s.type === 'arrive' || s.type === 'waypoint' ? '' : s.type === 'ferry' ? '渡輪（不含候船與班次時間）' : osmSpdText(sr, s.index), xy: coords[Math.min(s.index, coords.length - 1)] }));
+    wp: s.waypoint || 0, twoStage: s.twoStage || '', lanes: s.lanes || null, spd: s.type === 'arrive' || s.type === 'waypoint' ? '' : s.type === 'ferry' ? '渡輪（不含候船與班次時間）' : osmSpdText(sr, s.index), xy: coords[Math.min(s.index, coords.length - 1)] }));
   route._segKey = i => { const w = T.segWay ? sr.ways[T.segWay[i]] : null; return w ? 'osm:' + w.id : null; };   // 本機歷史速度的鍵（OSM way id）
   return route;
 }

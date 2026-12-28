@@ -15,7 +15,8 @@ import { icon } from './ui-icons.js';
 import { MAP_STYLES } from './map-styles.js';
 import { markerHtml } from './map-markers.js';
 import { iconPath } from './ui-icons.js';
-import { LOOK_SHAPES, mapStylePref, markerShapePref, setMapStylePref, setMarkerShapePref, styleSwatch } from './map-look.js';
+import { VEHICLE_ICONS, vehicleHtml } from './vehicle-icons.js';
+import { LOOK_SHAPES, mapStylePref, markerShapePref, navVehiclePref, setMapStylePref, setMarkerShapePref, setNavVehiclePref, styleSwatch } from './map-look.js';
 import { setNightHint, setThemePref, themePref } from './pwa.js';
 
 const shId = id => document.getElementById(id);
@@ -177,6 +178,7 @@ export function init() {
     menu.innerHTML = `<div class="ds-sec">外觀</div><div class="ds-seg" role="radiogroup" aria-label="深色模式">${[['auto', '自動'], ['light', '淺色'], ['dark', '深色']].map(([k, n]) => `<button type="button" role="radio" aria-checked="${tp === k}" data-theme="${k}">${n}</button>`).join('')}</div>
       <div class="ds-sec">地圖樣式</div><div class="lk-grid" role="radiogroup" aria-label="地圖樣式">${[['auto', '跟隨外觀', document.documentElement.dataset.theme === 'dark' ? MAP_STYLES.dark : MAP_STYLES.standard], ...Object.entries(MAP_STYLES).map(([k, s]) => [k, s.label, s])].map(([k, n, s]) => `<button type="button" role="radio" aria-checked="${mapStylePref() === k}" data-map-style="${k}">${styleSwatch(s)}${n}</button>`).join('')}</div>
       <div class="ds-sec">標記外形</div><div class="lk-grid" role="radiogroup" aria-label="標記外形">${Object.entries(LOOK_SHAPES).map(([k, n]) => `<button type="button" class="lk-mk" role="radio" aria-checked="${markerShapePref() === k}" data-mk-shape="${k}">${markerHtml({ shape: k, preset: 'food', glyph: iconPath('food') }).html}${n}</button>`).join('')}</div>
+      <div class="ds-sec">導航中的我</div><div class="lk-grid lk-veh" role="radiogroup" aria-label="導航中的我">${[['auto', '依交通方式'], ...Object.entries(VEHICLE_ICONS).map(([k, v]) => [k, v.label])].map(([k, n]) => `<button type="button" class="lk-mk" role="radio" aria-checked="${navVehiclePref() === k}" data-veh="${k}">${k === 'auto' ? icon('swap', 28) : vehicleHtml({ vehicle: k, size: 40 }).html}${n}</button>`).join('')}</div>
       <label class="ds-toggle"><input type="checkbox" id="dsLite" ${cl.contains('lite') ? 'checked' : ''}> 省電樣式（關閉半透明與陰影）</label>
       <label class="ds-toggle"><input type="checkbox" id="dsCar" ${cl.contains('car') ? 'checked' : ''}> 車機模式（大字、大按鈕）</label>
       <div class="ds-sec">更多</div><button type="button" class="ds-menu-item" data-act="adv">${icon('layers', 20)} 資料與進階設定</button>
@@ -190,6 +192,7 @@ export function init() {
     if (b.dataset.theme) { setThemePref(b.dataset.theme); renderMenu(); }
     if (b.dataset.mapStyle) { setMapStylePref(b.dataset.mapStyle); renderMenu(); menu.querySelector(`[data-map-style="${mapStylePref()}"]`)?.focus(); scheduleRender(); }
     if (b.dataset.mkShape) { setMarkerShapePref(b.dataset.mkShape); renderMenu(); menu.querySelector(`[data-mk-shape="${markerShapePref()}"]`)?.focus(); scheduleRender(); }
+    if (b.dataset.veh) { setNavVehiclePref(b.dataset.veh); renderMenu(); menu.querySelector(`[data-veh="${navVehiclePref()}"]`)?.focus(); scheduleRender(); }
     if (b.dataset.act === 'adv') { openMenu(false); sheetTo('full'); const m = shId('dsMore'); if (m) { m.open = true; m.scrollIntoView?.({ block: 'start' }); } }
     if (b.dataset.act === 'install') { shId('installBtn')?.click(); openMenu(false); }
   });

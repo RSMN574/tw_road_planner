@@ -6,7 +6,11 @@ class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
     required this.live, required this.estimate, required this.route, required this.routeCasing, required this.routeAlt, required this.routeDone,
     required this.jam, required this.slow, required this.navBanner, required this.onNavBanner, required this.home, required this.work,
+    required this.glass, required this.glassBar, required this.glassAlert, required this.onGlass, required this.onGlass2, required this.glassEnd,
   });
+
+  /// 液態玻璃：卡片、轉向卡、警示卡的底色，卡片上的文字、次要文字，結束鈕。
+  final Color glass, glassBar, glassAlert, onGlass, onGlass2, glassEnd;
 
   /// 即時資料、推估資料。
   final Color live, estimate;
@@ -14,11 +18,13 @@ class AppColors extends ThemeExtension<AppColors> {
 
   static const light = AppColors(
     live: Color(0xff0b7a3b), estimate: Color(0xff9a5b00), route: Color(0xff1a6cf0), routeCasing: Color(0xff0c3f94), routeAlt: Color(0xff8fa3bd), routeDone: Color(0xffa9b4c2),
-    jam: Color(0xffd32f2f), slow: Color(0xfff08c00), navBanner: Color(0xff0b5a34), onNavBanner: Colors.white, home: Color(0xff1a6cf0), work: Color(0xff8a4b08),
+    jam: Color(0xffd32f2f), slow: Color(0xfff08c00), navBanner: Color(0xff103a7a), onNavBanner: Colors.white, home: Color(0xff1a6cf0), work: Color(0xff8a4b08),
+    glass: Color(0xb8ffffff), glassBar: Color(0xcc103a7a), glassAlert: Color(0xd6961816), onGlass: Color(0xff14171c), onGlass2: Color(0xff3a424e), glassEnd: Color(0xe0be1816),
   );
   static const dark = AppColors(
     live: Color(0xff6fdc9a), estimate: Color(0xffffbd66), route: Color(0xff5b9dff), routeCasing: Color(0xff12315f), routeAlt: Color(0xff64748b), routeDone: Color(0xff4b5563),
-    jam: Color(0xffff6b6b), slow: Color(0xffffb13d), navBanner: Color(0xff0f4a2d), onNavBanner: Colors.white, home: Color(0xff8ab8ff), work: Color(0xffe8b27a),
+    jam: Color(0xffff6b6b), slow: Color(0xffffb13d), navBanner: Color(0xff0c224a), onNavBanner: Colors.white, home: Color(0xff8ab8ff), work: Color(0xffe8b27a),
+    glass: Color(0xbd141820), glassBar: Color(0xc70c224a), glassAlert: Color(0xdb7a1412), onGlass: Color(0xfff3f5f8), onGlass2: Color(0xffd3d9e2), glassEnd: Color(0xe0b21c1a),
   );
   static AppColors of(BuildContext c) => Theme.of(c).extension<AppColors>()!;
 

@@ -4,7 +4,7 @@
 //     2. 環境變數 DB_HOST、DB_PORT、DB_USER、DB_PASSWORD（與 server_2 相同的名稱）
 //     3. server_2 根目錄（bus-planner 的上一層）的 .env 裡的 DB_*
 //   驅動程式：mysql2（server_2 已經安裝；bus-planner 放在 server_2 底下時，Node 會往上一層的 node_modules 找到）。
-//   只執行 SELECT，帳號用唯讀的就可以。
+//   大眾運輸同步只執行 SELECT，帳號用唯讀的就可以；地點查詢表（tools/lookup-sync.mjs，v1.27）需要能建表、寫入的帳號，可另外設 LOOKUP_DB_*。
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -17,9 +17,10 @@ export function parseDbEnv(text) {
   for (const line of String(text).split(/\r?\n/)) { const m = /^\s*(DB_[A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line); if (!m) continue; let v = m[2]; if (/^(['"]).*\1$/.test(v)) v = v.slice(1, -1); o[m[1]] = v; }
   return o;
 }
-export function resolveDbConfig({ env = process.env, parentEnvFile = path.resolve(ROOT, '..', '.env') } = {}) {
+export function resolveDbConfig({ env = process.env, parentEnvFile = path.resolve(ROOT, '..', '.env'), prefix = null } = {}) {
   const pick = pre => (env[pre + 'HOST'] && env[pre + 'USER'] ? Object.fromEntries(KEYS.map(k => [k, env[pre + k]])) : null);
-  let c = pick('TRANSIT_DB_'), source = 'TRANSIT_DB_*';
+  let c = prefix && pick(prefix), source = prefix + '*';
+  if (!c) { c = pick('TRANSIT_DB_'); source = 'TRANSIT_DB_*'; }
   if (!c) { c = pick('DB_'); source = 'DB_*'; }
   if (!c && existsSync(parentEnvFile)) { const e = parseDbEnv(readFileSync(parentEnvFile, 'utf8')); c = e.DB_HOST && e.DB_USER ? Object.fromEntries(KEYS.map(k => [k, e['DB_' + k]])) : null; source = parentEnvFile; }
   if (!c) return null;
@@ -34,6 +35,6 @@ async function loadDriver() {
 export async function openMysql(opts = {}) {
   const c = resolveDbConfig(opts); if (!c) throw new Error('找不到 MySQL 連線設定：設定 TRANSIT_DB_HOST／TRANSIT_DB_USER／TRANSIT_DB_PASSWORD，或 DB_HOST／DB_USER／DB_PASSWORD，或在 server_2 根目錄的 .env 裡');
   const mysql = await loadDriver();
-  const pool = mysql.createPool({ host: c.host, port: c.port, user: c.user, password: c.password, waitForConnections: true, connectionLimit: 2, connectTimeout: 10000, charset: 'utf8mb4', supportBigNumbers: true });
-  return { query: async (sql, params = []) => (await pool.query(sql, params))[0], close: () => pool.end(), desc: `${c.user}@${c.host}:${c.port}（設定來源：${c.source}）` };
+  const pool = mysql.createPool({ host: c.host, port: c.port, user: c.user, password: c.password, waitForConnections: true, connectionLimit: opts.connections || 2, connectTimeout: opts.connectTimeoutMs || 10000, charset: 'utf8mb4', supportBigNumbers: true, ...(opts.database ? { database: opts.database } : {}) });
+  return { query: async (sql, params = [], timeout) => (await pool.query(timeout ? { sql, values: params, timeout } : { sql, values: params }))[0], close: () => pool.end(), desc: `${c.user}@${c.host}:${c.port}（設定來源：${c.source}）` };
 }

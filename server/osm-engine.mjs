@@ -18,6 +18,8 @@ import { transitConfigure, transitPlan, transitStatus, transitPrepare, transitRe
 import { mapEvents, overlayAt, eventActive } from './traffic/events.mjs';
 import { buildSections, matchSections, levelTables, liveBySection, flowOverlay, mergeOverlays, routeFlow, simplify as flowSimplify, LV, LV_LABEL } from './traffic/flow.mjs';
 import { readGz, STATIC_FILE, LIVE_FILE } from './traffic/flow-sync.mjs';
+import { rankRoads, roadPoints, ROAD_MAX } from './lookup/roads.mjs';
+import { createLanes } from './osm/lanes.mjs';
 import { createSpeedLimits } from './osm/speed-limit.mjs';
 import { readBasemap, indexBasemap, basemapTile } from './osm/basemap.mjs';
 import { encodeMvt } from './osm/mvt.mjs';
@@ -69,6 +71,13 @@ function speedLimits() {
   let extra = null; if (xs !== '-') try { extra = JSON.parse(readFileSync(slFile, 'utf8')); } catch { /* 寫到一半：先不用 */ }
   const off = F.sections && F.match ? a => { const si = F.match.arcSec.get(a); if (si == null) return null; const sec = F.sections[si]; return sec && sec.limit > 0 ? { kmh: sec.limit, auth: sec.auth === 'Freeway' ? '高速公路局' : sec.auth } : null; } : null;
   SL = createSpeedLimits({ router: R, extra, official: off, officialVersion: F.staticAt ? String(F.staticAt) : '', graphVersion: info.version || 'osm' }); slSig = s; return SL;
+}
+// ---------- 車道（v1.27；osm/lanes.mjs）：道路圖的車道數＋lanes-extra.json（沒有這個檔時只有車道數的推估）----------
+let LN = null, lnFile = null, lnSig = '';
+function laneGuide() {
+  const s = lnFile && existsSync(lnFile) ? statSync(lnFile).mtimeMs + ':' + statSync(lnFile).size : '-'; if (LN && s === lnSig) return LN;
+  let extra = null; if (s !== '-') try { extra = JSON.parse(readFileSync(lnFile, 'utf8')); } catch { /* 寫到一半：先不用 */ }
+  LN = createLanes({ router: R, extra }); lnSig = s; return LN;
 }
 // 這次規劃要用的即時路況加權（只用在出發時間 30 分鐘內、資料 20 分鐘內的路段）
 function flowFor(key, at) {
@@ -135,7 +144,7 @@ export function loadOsm(cfg) {
   if (existsSync(f.alt)) { try { const h = readAltHead(f.alt).head; if (!h.meta || !h.meta.graphCreated || h.meta.graphCreated === G.head.created) { alt = altLoader(f.alt); altInfo = Object.keys(h.profiles); } } catch { alt = null; } }
   R = new OsmRouter(G, { alt });
   const man = existsSync(f.manifest) ? JSON.parse(readFileSync(f.manifest, 'utf8')) : {};
-  sig = fileSig(f); B = null; P = null; SL = null; slFile = path.join(path.dirname(f.graph), 'speed-extra.json'); pFile = existsSync(f.poi) ? f.poi : null;   // 店家地點：預熱時載入（沒預熱就第一次查詢時；約 2 秒、堆積約 115 MB）
+  sig = fileSig(f); B = null; P = null; SL = null; LN = null; slFile = path.join(path.dirname(f.graph), 'speed-extra.json'); lnFile = path.join(path.dirname(f.graph), 'lanes-extra.json'); pFile = existsSync(f.poi) ? f.poi : null;   // 店家地點：預熱時載入（沒預熱就第一次查詢時；約 2 秒、堆積約 115 MB）
   bFile = existsSync(f.buildings) ? f.buildings : null; BM = null; bmFile = existsSync(path.join(path.dirname(f.graph), 'osm-basemap.twbm')) ? path.join(path.dirname(f.graph), 'osm-basemap.twbm') : null;   // v1.22 底圖資訊：第一次用到時才載入（約 30 MB）   // 建築檔第一次用到時才載入（約 70 MB）
   const bRep = bFile && existsSync(path.join(path.dirname(f.graph), 'buildings-report.json')) ? JSON.parse(readFileSync(path.join(path.dirname(f.graph), 'buildings-report.json'), 'utf8')) : null;
   info = { loaded: true, dir: path.relative(cfg.dataDir, path.dirname(f.graph)).split(path.sep).join('/'), vertices: G.V.n, edges: G.E.n, ways: G.W.n, dataTimestamp: f.current.dataTimestamp || G.header?.replication?.timestamp || null,
@@ -202,9 +211,10 @@ export function osmRoute(q) {
     const r = via.length ? routeVia(pts, { profile: key, metric: kind === 'shortest' ? 'distance' : 'time', heading, at, overlay }) : R.route({ from, to, profile: key, metric: kind === 'shortest' ? 'distance' : 'time', heading, at, overlay });
     if (r.error) { if (kind === 'fastest') throw new ApiError(r.error === 'NO_NEARBY_ROAD' ? 422 : 404, r.error, r.message, r.snap ? { snap: r.snap } : undefined); continue; }
     if (kind === 'shortest' && out[0] && out[0]._arcs === r.arcs.join(',')) { out[0].alsoShortest = true; continue; }   // 最短＝最快：只回一條
+    const lanes = bool(q.steps, true) && bool(q.lanes, true) ? laneGuide().forRoute(r, key) : [];   // lanes=0：不附車道
     out.push({ key: kind, label: LABEL[kind], ok: true, distanceM: r.distanceM, durationS: r.durationS, driveS: r.driveS, delayS: r.delayS, estimate: ESTIMATE,
       geometry: r.coords.map(([lo, la]) => [r6(lo), r6(la)]), roads: r.roads, ways: r.ways.map(w => ({ name: w.name, ref: w.ref, highway: w.highway, m: w.m, limitKmh: w.limitKmh, limitSrc: w.limitSrc })),
-      steps: bool(q.steps, true) ? r.steps.map(s => ({ ...s, at: s.at ? [r6(s.at[0]), r6(s.at[1])] : undefined })) : undefined,
+      steps: bool(q.steps, true) ? r.steps.map((s, i) => ({ ...s, at: s.at ? [r6(s.at[0]), r6(s.at[1])] : undefined, ...(lanes[i] ? { lanes: lanes[i] } : {}) })) : undefined,
       timing: r.timing, legs: r.legs, flow: flowOfRoute(r), speedLimits: speedLimits().forRoute(r, mode, at ?? departMs(q.depart)), signals: r.signals, ferries: r.ferries, warnings: r.warnings, snap: r.snap, conditionalRestrictionsIgnored: r.conditionalRestrictionsIgnored, conditionalRestrictions: r.conditionalRestrictions, events: r.events && r.events.length ? r.events : undefined, _arcs: r.arcs.join(',') });
   }
   for (const o of out) delete o._arcs;
@@ -326,7 +336,10 @@ const needPoi = () => {
   return P;
 };
 // 沒有門牌的地點：補「附近道路」（最近的有名稱道路；只做前幾筆，標示是推出來的）
-function withRoad(list) { for (const r of list.slice(0, 20)) if (!r.address) { const c = R.snapCandidates(r.lat, r.lon, 'foot', { windowM: 40, maxM: 150 }).find(x => R.wayName(G.E.way[x.e])); if (c) r.nearRoad = R.wayName(G.E.way[c.e]); } return list; }
+const roadNear = (lat, lon) => { const c = R.snapCandidates(lat, lon, 'foot', { windowM: 40, maxM: 150 }).find(x => R.wayName(G.E.way[x.e])); return c ? R.wayName(G.E.way[c.e]) : null; };
+function withRoad(list) { for (const r of list.slice(0, 20)) if (!r.address) { const n = roadNear(r.lat, r.lon); if (n) r.nearRoad = n; } return list; }
+// tools/lookup-sync.mjs 匯入 MySQL 用：合併後的地點、路名（與記憶體查詢同一份資料）
+export function lookupSource() { need(); const N = nameIndex(); return { pois: needPoi().D, roads: N.list.map(name => ({ name, pts: roadPoints(N.map.get(name)) })), roadNear, graphVersion: info.version }; }
 const optNear = q => (q.near ? latLon(q.near, 'near') : null);
 export function osmPoiSearch(q) {
   const X = needPoi(), s = String(q.q ?? '').trim(); if (!s && !q.category) throw new ApiError(400, 'MISSING_PARAM', '需要 q（店名、品牌或類別）或 category');
@@ -375,16 +388,9 @@ function nameIndex() {
 }
 export function osmSearch(q) {
   need(); const s = String(q.q ?? '').trim(); if (!s) throw new ApiError(400, 'MISSING_PARAM', '缺少參數 q');
-  const near = q.near ? latLon(q.near, 'near') : null, lim = Math.min(30, Math.max(1, +q.limit || 15)), N = nameIndex(), hits = [];
-  const d2 = (la, lo) => near ? Math.hypot((la / 1e7 - near[0]) * 110.6, (lo / 1e7 - near[1]) * 101.9) : 0;
-  for (const name of N.list) {
-    if (!name.includes(s)) continue;
-    const a = N.map.get(name), seen = [];
-    for (let i = 0; i < a.length; i += 3) { const la = a[i], lo = a[i + 1]; if (seen.some(([x, y]) => Math.hypot((x - la) / 1e7 * 110.6, (y - lo) / 1e7 * 101.9) < 2)) continue; seen.push([la, lo]); hits.push({ name, lat: r6(la / 1e7), lon: r6(lo / 1e7), highway: HIGHWAYS[a[i + 2]], km: +d2(la, lo).toFixed(1), exact: name === s }); }
-    if (hits.length > 5000) break;
-  }
-  hits.sort((x, y) => (y.exact - x.exact) || (x.km - y.km) || (x.name.length - y.name.length));
-  return { results: hits.slice(0, lim), note: near ? '依離目前地圖中心的距離排序' : '同名道路全台很多，可加 near=緯度,經度 依距離排序' };
+  const N = nameIndex(), rows = []; let k = 0;
+  for (const name of N.list) if (name.includes(s)) { const pts = roadPoints(N.map.get(name)); rows.push({ name, pts }); if ((k += pts.length) > ROAD_MAX) break; }
+  return rankRoads(s, rows, q.near ? latLon(q.near, 'near') : null, q.limit);
 }
 
 // ---------- 地圖圖磚 ----------

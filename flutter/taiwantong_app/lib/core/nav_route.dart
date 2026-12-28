@@ -1,8 +1,38 @@
 // 伺服器 /api/v1/osm/route 的一條路線（導航核心與畫面共用）
 import 'geo.dart';
 
+/// 轉彎前的一個車道（由左到右）。
+class Lane {
+  const Lane({required this.dirs, required this.ok, this.use});
+
+  /// OSM 登錄的箭頭方向；空的＝沒有標線資料。
+  final List<String> dirs;
+  final bool ok;
+
+  /// 這次要走的方向。
+  final String? use;
+}
+
+/// 車道建議。[fromOsm]＝實際登錄的標線；否則只是依車道數推估靠哪一側。
+class LaneGuide {
+  const LaneGuide({required this.fromOsm, required this.lanes, this.text = ''});
+  final bool fromOsm;
+  final List<Lane> lanes;
+  final String text;
+  String get note => fromOsm ? text : '$text（推估，依現場標線）';
+  String get label => '共 ${lanes.length} 個車道，${fromOsm ? '可走' : '建議'}左邊數來第 ${[for (final (i, l) in lanes.indexed) if (l.ok) i + 1].join('、')} 車道';
+
+  static LaneGuide? fromJson(Object? j) {
+    if (j is! Map || j['lanes'] is! List || (j['lanes'] as List).isEmpty) return null;
+    return LaneGuide(
+      fromOsm: j['source'] == 'osm', text: '${j['text'] ?? ''}',
+      lanes: [for (final l in j['lanes'] as List) Lane(dirs: [for (final d in (l as Map)['dirs'] as List? ?? const []) '$d'], ok: l['ok'] == true, use: l['use'] as String?)],
+    );
+  }
+}
+
 class NavStep {
-  const NavStep({required this.index, required this.type, this.dir = '', this.road = '', this.waypoint = 0, this.twoStage = false, this.distanceFromPrevM = 0});
+  const NavStep({required this.index, required this.type, this.dir = '', this.road = '', this.waypoint = 0, this.twoStage = false, this.distanceFromPrevM = 0, this.lanes});
   final int index, waypoint;
   final double distanceFromPrevM;
 
@@ -13,6 +43,7 @@ class NavStep {
   final String dir;
   final String road;
   final bool twoStage;
+  final LaneGuide? lanes;
 
   bool get isTurn => const {'slight', 'turn', 'sharp', 'uturn'}.contains(type);
 
@@ -23,6 +54,7 @@ class NavStep {
         road: '${j['road'] ?? ''}',
         waypoint: (j['waypoint'] as num? ?? 0).toInt(),
         twoStage: j['twoStage'] == 'yes',
+        lanes: LaneGuide.fromJson(j['lanes']),
         distanceFromPrevM: (j['distanceFromPrev'] as num? ?? 0).toDouble(),
       );
 }

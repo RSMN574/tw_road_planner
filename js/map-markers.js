@@ -7,7 +7,10 @@ export const MARKER_PRESETS = {
   pin: ['#D93025', '地點', null], from: ['#16803C', '起點'], to: ['#D32F2F', '終點', 'flag'], via: ['#7B4FC9', '途經點', 'more'], home: ['#1558C8', '家'], work: ['#5B4BB7', '公司'], star: ['#B26A00', '收藏'],
   food: ['#D4570A', '餐飲'], cafe: ['#8A5A35', '咖啡'], store: ['#0F7F8C', '商店'], cart: ['#0B7A6B', '賣場'], fuel: ['#B4540A', '加油站'], charge: ['#1B8043', '充電站'], parking: ['#1967D2', '停車場'], bank: ['#4A5A70', '銀行'],
   health: ['#C5283D', '醫療'], pill: ['#B3337A', '藥局'], bed: ['#7A4BB5', '住宿'], camera: ['#A34700', '景點'], park: ['#2E7D32', '公園'], school: ['#6D4C41', '學校'], temple: ['#A63A1E', '廟宇'], toilet: ['#3F6C8A', '廁所'],
-  bus: ['#16803C', '公車'], metro: ['#1A5FB4', '捷運'], train: ['#34495E', '火車'], transit: ['#1A5FB4', '車站'], bike: ['#8A6D00', '自行車'], car: ['#1967D2', '汽車'], moto: ['#0F7F8C', '機車'], heavy: ['#8A2BB0', '重機'], warn: ['#B26A00', '注意']
+  bus: ['#16803C', '公車'], metro: ['#1A5FB4', '捷運'], train: ['#34495E', '火車'], transit: ['#1A5FB4', '車站'], bike: ['#8A6D00', '自行車'], car: ['#1967D2', '汽車'], moto: ['#0F7F8C', '機車'], heavy: ['#8A2BB0', '重機'], warn: ['#B26A00', '注意'],
+  // v1.27 更多車輛與交通工具
+  taxi: ['#9A6B00', '計程車'], truck: ['#0B7A6B', '貨車'], coach: ['#C2410C', '客運'], tram: ['#0E7490', '輕軌'], hsr: ['#C2410C', '高鐵'], ferry: ['#1E6091', '渡輪', 't_ferry'], plane: ['#4361EE', '機場'], gondola: ['#7C3AED', '纜車'],
+  scooter: ['#00796B', '電動滑板車'], walk: ['#2E7D32', '步行'], wheelchair: ['#1558C8', '無障礙'], police: ['#1F4E9E', '警察'], ambulance: ['#C5283D', '急救'], firetruck: ['#B3261E', '消防'], port: ['#1E6091', '港口']
 };
 export const markerGlyphName = k => (MARKER_PRESETS[k] ? (MARKER_PRESETS[k][2] === undefined ? k : MARKER_PRESETS[k][2]) : null);
 export const MARKER_SHAPES = { pin: '水滴', bubble: '圓角方塊', pushpin: '圖釘', circle: '圓形', square: '方形', flag: '旗子', dot: '圓點', pill: '文字膠囊' };

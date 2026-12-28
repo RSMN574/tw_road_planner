@@ -32,10 +32,11 @@ abstract final class VoiceText {
 
   static String _into(NavStep st) => st.road.isNotEmpty ? '，進入${st.road}' : '';
   static String _at(NavStep st) => st.road.isNotEmpty ? '，${st.road}' : '';
+  static String _lane(NavStep st) => st.lanes != null && st.lanes!.fromOsm && st.lanes!.text.isNotEmpty ? '，${st.lanes!.text}' : ''; // 推估的車道只顯示、不念
   static String ahead(NavStep st, double d) => switch (st.type) {
         'waypoint' => '前方${dist(d)}，即將抵達途經點${_at(st)}',
         'arrive' => '前方${dist(d)}，即將抵達目的地',
-        _ => '前方${dist(d)}，${action(st)}${_into(st)}',
+        _ => '前方${dist(d)}，${action(st)}${_into(st)}${_lane(st)}',
       };
   static String now(NavStep st) => switch (st.type) {
         'waypoint' => '即將抵達途經點${_at(st)}',

@@ -13,6 +13,8 @@ class AppSettings extends ChangeNotifier {
     themeMode = ThemeMode.values.asNameMap()[_p.getString('theme')] ?? ThemeMode.system;
     mapStyle = _p.getString('mapStyle') ?? 'auto';
     markerShape = _p.getString('markerShape') ?? 'pin';
+    navVehicle = _p.getString('navVehicle') ?? 'auto';
+    glass = _p.getBool('glass') ?? true;
     voice = _p.getBool('voice') ?? true;
     headingUp = _p.getBool('headingUp') ?? true;
     tilt = _p.getBool('tilt') ?? true;
@@ -29,7 +31,10 @@ class AppSettings extends ChangeNotifier {
 
   final SharedPreferences _p;
   late ThemeMode themeMode;
-  late bool voice, headingUp, tilt;
+  late bool voice, headingUp, tilt, glass;
+
+  /// 導航中代表自己的圖標（vehicleArt 的名稱；auto 依交通方式）。
+  late String navVehicle;
 
   /// 地圖樣式（mapPalettes 的名稱；auto 跟隨外觀）與標記外形（MarkerShape 的名稱）。
   late String mapStyle, markerShape;
@@ -65,6 +70,18 @@ class AppSettings extends ChangeNotifier {
   void setMarkerShape(String v) {
     markerShape = v;
     _p.setString('markerShape', v);
+    notifyListeners();
+  }
+
+  void setNavVehicle(String v) {
+    navVehicle = v;
+    _p.setString('navVehicle', v);
+    notifyListeners();
+  }
+
+  void setGlass(bool v) {
+    glass = v;
+    _p.setBool('glass', v);
     notifyListeners();
   }
 

@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { MAP_STYLES, MAP_STYLE_NAMES, mapStyleOf } from '../js/map-styles.js';
 import { MARKER_PRESETS, MARKER_SHAPES, markerSvg, markerHtml, markerGlyphName } from '../js/map-markers.js';
+import { VEHICLE_ICONS, vehicleForMode, vehicleOf, vehicleSvg } from '../js/vehicle-icons.js';
 import { iconPath } from '../js/ui-icons.js';
 import { lookMarker, setMapStylePref, mapStylePref, setMarkerShapePref, markerShapePref } from '../js/map-look.js';
 import { outOfSync } from '../tools/gen-map-styles.mjs';
@@ -34,6 +35,12 @@ await t('每種外形都包含座標點；文字會跳脫', () => {
 });
 await t('網頁設定：存取樣式與外形，壞值回到預設', () => { setMapStylePref('retro'); assert.equal(mapStylePref(), 'retro'); setMapStylePref('x'); assert.equal(mapStylePref(), 'auto'); setMarkerShapePref('bubble'); assert.equal(markerShapePref(), 'bubble'); setMarkerShapePref('x'); assert.equal(markerShapePref(), 'pin'); assert.ok(lookMarker('沒有').svg); });
 
+await t('車輛圖標：路徑只用 App 也能畫的指令、都在 48×48 內；不認得的名稱用箭頭', () => {
+  assert.ok(Object.keys(VEHICLE_ICONS).length >= 21);
+  for (const [k, v] of Object.entries(VEHICLE_ICONS)) { assert.match(v.color, HEX, k); assert.ok(v.label && v.shapes.some(s => s[2]), k); for (const [d] of v.shapes) { assert.match(d, /^M [MLQCZ\d. -]+$/, k); for (const x of d.match(/-?[\d.]+/g)) assert.ok(x >= 0 && x <= 48, `${k} ${x}`); } }
+  for (const k of ['nope', 'constructor', '__proto__']) assert.equal(vehicleOf(k), VEHICLE_ICONS.arrow); for (const m of ['car', 'moto', 'heavy']) assert.ok(VEHICLE_ICONS[vehicleForMode(m)]); assert.ok(!/NaN|undefined/.test(JSON.stringify(vehicleSvg('taxi'))));
+});
+
 // ---- SDK（在沒有 DOM 的環境載入，只測規劃）
 const calls = [], road = { ok: true, key: 'fast', distanceM: 21000, geometry: [[121.51, 25.04], [121.45, 25.17]], steps: [], roads: ['省道台2乙線'] };
 const pt = (name, lat, lon) => ({ name, lat, lon });
@@ -50,6 +57,7 @@ const ctx = vm.createContext({ console, setTimeout, clearTimeout, URLSearchParam
 vm.runInContext(readFileSync(new URL('../sdk/v1/maps.js', import.meta.url), 'utf8'), ctx);
 const M = ctx.taiwantong.maps, A = { lat: 25.04, lng: 121.51 }, B = { lat: 25.175, lng: 121.45 }, base = { apiBase: 'http://t' };
 await t('SDK 列出樣式、標記類別與外形', () => { assert.deepEqual([...M.mapStyles].map(s => s.name), MAP_STYLE_NAMES); for (const s of M.mapStyles) assert.ok(s.label && s.swatch.land); assert.equal(Object.keys(M.markerPresets).length, Object.keys(MARKER_PRESETS).length); assert.equal(Object.keys(M.markerShapes).length, Object.keys(MARKER_SHAPES).length); });
+await t('SDK 的車輛圖標和網頁相同', () => { assert.deepEqual([...M.vehicleIcons].map(v => v.name).sort(), Object.keys(VEHICLE_ICONS).sort()); });
 await t('PlannerService：比較各種方式，一種失敗不影響其他種，選出最快', async () => {
   const r = await new M.PlannerService(base).plan({ origin: A, destination: B, modes: ['DRIVING', 'HEAVY_MOTORCYCLE', 'TRANSIT', 'WALKING'] }), by = Object.fromEntries(r.plans.map(p => [p.travelMode, p]));
   assert.equal(by.DRIVING.best.duration.value, 2400); assert.equal(by.DRIVING.best.routeIndex, 1); assert.equal(by.HEAVY_MOTORCYCLE.status, 'OK'); assert.equal(by.TRANSIT.best.duration.value, 3000);

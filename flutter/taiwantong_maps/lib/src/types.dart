@@ -135,7 +135,10 @@ class MarkerId {
 }
 
 /// 內建圖標的類別（名稱與 JavaScript SDK 的 taiwantong.maps.markerPresets 相同）。
-enum MarkerPreset { pin, from, to, via, home, work, star, food, cafe, store, cart, fuel, charge, parking, bank, health, pill, bed, camera, park, school, temple, toilet, bus, metro, train, transit, bike, car, moto, heavy, warn }
+enum MarkerPreset { pin, from, to, via, home, work, star, food, cafe, store, cart, fuel, charge, parking, bank, health, pill, bed, camera, park, school, temple, toilet, bus, metro, train, transit, bike, car, moto, heavy, warn, taxi, truck, coach, tram, hsr, ferry, plane, gondola, scooter, walk, wheelchair, police, ambulance, firetruck, port }
+
+/// 俯視的車輛與交通工具圖標（車頭朝上；用 [Marker.rotation] 轉方向）。名稱與 JavaScript SDK 的 taiwantong.maps.vehicleIcons 相同。
+enum VehicleIcon { arrow, car, taxi, van, truck, moto, heavy, scooter, bike, walk, bus, coach, tram, metro, train, hsr, ferry, plane, police, ambulance, firetruck }
 
 /// 內建圖標的外形。
 enum MarkerShape { pin, bubble, pushpin, circle, square, flag, dot, pill }
@@ -161,6 +164,8 @@ class BitmapDescriptor {
   /// 內建圖標：[preset] 決定顏色與圖案，[shape] 決定外形（顏色、大小可另外指定）。
   static BitmapDescriptor preset(MarkerPreset preset, {MarkerShape shape = MarkerShape.pin, Color? color, Color? glyphColor, String? label, bool selected = false, double scale = 1}) => BitmapDescriptor._({
         'preset': preset.name, 'shape': shape.name, if (color != null) 'color': _hex(color), if (glyphColor != null) 'glyphColor': _hex(glyphColor), if (label != null) 'label': label, if (selected) 'selected': true, if (scale != 1) 'scale': scale});
+  /// 俯視的車輛圖標，中心對準座標；方向用 [Marker.rotation]（度，順時針，0＝朝北）。[size] 是顯示大小（邏輯像素）。
+  static BitmapDescriptor vehicle(VehicleIcon vehicle, {Color? color, double size = 40, bool selected = false}) => BitmapDescriptor._({'vehicle': vehicle.name, 'vehicleSize': size, if (color != null) 'color': _hex(color), if (selected) 'selected': true});
   Map<String, Object> toJson() => _json;
   static String _hsvHex(double hue) {
     final h = (hue % 360) / 60, c = 0.85, x = c * (1 - ((h % 2) - 1).abs()), m = 0.92 - c;
@@ -227,20 +232,20 @@ class Marker {
   final ValueChanged<LatLng>? onDragStart;
   final ValueChanged<LatLng>? onDragEnd;
   MarkerId get mapsId => markerId;
-  Marker copyWith({double? alphaParam, bool? draggableParam, BitmapDescriptor? iconParam, InfoWindow? infoWindowParam, LatLng? positionParam, bool? visibleParam, double? zIndexParam, VoidCallback? onTapParam, ValueChanged<LatLng>? onDragEndParam}) => Marker(
+  Marker copyWith({double? alphaParam, bool? draggableParam, BitmapDescriptor? iconParam, InfoWindow? infoWindowParam, LatLng? positionParam, bool? visibleParam, double? zIndexParam, double? rotationParam, VoidCallback? onTapParam, ValueChanged<LatLng>? onDragEndParam}) => Marker(
         markerId: markerId, alpha: alphaParam ?? alpha, anchor: anchor, consumeTapEvents: consumeTapEvents, draggable: draggableParam ?? draggable, flat: flat, icon: iconParam ?? icon,
-        infoWindow: infoWindowParam ?? infoWindow, position: positionParam ?? position, rotation: rotation, visible: visibleParam ?? visible, zIndex: zIndexParam ?? zIndex,
+        infoWindow: infoWindowParam ?? infoWindow, position: positionParam ?? position, rotation: rotationParam ?? rotation, visible: visibleParam ?? visible, zIndex: zIndexParam ?? zIndex,
         onTap: onTapParam ?? onTap, onDrag: onDrag, onDragStart: onDragStart, onDragEnd: onDragEndParam ?? onDragEnd);
   Map<String, Object> toJson() => {
-        'id': markerId.value, 'position': position.toJson(), 'alpha': alpha, 'draggable': draggable, 'visible': visible, 'zIndex': zIndex, 'consumeTapEvents': true,
+        'id': markerId.value, 'position': position.toJson(), 'alpha': alpha, 'draggable': draggable, 'visible': visible, 'zIndex': zIndex, 'consumeTapEvents': true, if (rotation != 0) 'rotation': rotation,
         if (infoWindow.title != null || infoWindow.snippet != null) 'infoWindow': infoWindow.toJson(),
-        for (final k in const ['color', 'preset', 'shape', 'glyphColor', 'label', 'selected', 'scale']) if (icon.toJson().containsKey(k)) k: icon.toJson()[k]!,
+        for (final k in const ['color', 'preset', 'shape', 'glyphColor', 'label', 'selected', 'scale', 'vehicle', 'vehicleSize']) if (icon.toJson().containsKey(k)) k: icon.toJson()[k]!,
         if (icon.toJson().containsKey('url') || icon.toJson().containsKey('circle')) 'icon': icon.toJson(),
       };
   @override
-  bool operator ==(Object other) => other is Marker && other.markerId == markerId && other.position == position && other.alpha == alpha && other.draggable == draggable && other.visible == visible && other.zIndex == zIndex && other.icon == icon && other.infoWindow == infoWindow;
+  bool operator ==(Object other) => other is Marker && other.markerId == markerId && other.position == position && other.alpha == alpha && other.draggable == draggable && other.visible == visible && other.zIndex == zIndex && other.rotation == rotation && other.icon == icon && other.infoWindow == infoWindow;
   @override
-  int get hashCode => Object.hash(markerId, position, alpha, draggable, visible, zIndex, icon, infoWindow);
+  int get hashCode => Object.hash(markerId, position, alpha, draggable, visible, zIndex, rotation, icon, infoWindow);
 }
 
 

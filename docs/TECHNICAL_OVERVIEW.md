@@ -98,6 +98,8 @@ flowchart LR
 | `osm:buildings` | PBF → `osm-buildings.twbld` | 75 MB |
 | `osm:poi` | PBF → `osm-poi.json.gz`（v1.22.2 起格式版本 2，多了料理類型 `cuis`） | 5.7 MB；約 20 萬筆 |
 | `osm:speedlimits` | PBF → `speed-extra.json`（時段、可變、依標誌登錄的速限） | 29 KB；11 秒 |
+| `osm:lanes` | PBF → `lanes-extra.json`（車道箭頭、方向車道數、機車與公車車道） | 24 秒 |
+| `lookup:sync` | 地點＋路名 → MySQL `bp_poi`、`bp_poi_suffix`、`bp_road`、`bp_road_suffix`、`bp_meta`（選用） | 1～2 分鐘；字尾約 211 萬列 |
 
 `data/osm/graph/current.json` 指向目前使用的版本資料夾；重建時寫新資料夾，舊的保留（可回復）。
 
