@@ -115,5 +115,31 @@ origLog('⑦ 伺服器 API（測試路網＋假的路況檔）');
   { const r = await J(`/api/v1/traffic/flow?bbox=${LO - 0.01},${LA - 0.01},${LO + 0.02},${LA + 0.02}&x=1`); ok('即時檔更新後自動重新讀取（壅塞 → 順暢）', r.j.data.sections[0] && r.j.data.sections[0].lv === 1); }
   await new Promise(r => srv.close(r));
 }
+origLog('⑧ 定時更新（獨立執行與掛在 server_2 共用；假的 TDX）');
+{
+  const { startFlowPoller } = await import('../server/server.mjs'), { busPlanner } = await import('../server/express-mount.mjs');
+  const logs = [], log1 = console.log; console.log = x => logs.push(String(x));
+  const until = async f => { for (let i = 0; i < 200 && !f(); i++) await new Promise(r => setTimeout(r, 25)); return f(); };
+  const seen = []; let mode = 'ok';
+  const tdx = http.createServer((q, r) => { seen.push({ url: q.url, auth: q.headers.authorization }); const a = /Traffic\/(\w+)\/([^?]+)/.exec(q.url) || [];
+    if (mode === 'down' || (mode === 'part' && a[2] === 'Freeway')) { r.writeHead(500); return r.end('x'); }
+    r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify({ Section: { Sections: [{ SectionID: 'S-' + a[2] }] }, SectionShape: { SectionShapes: [] }, CongestionLevel: { CongestionLevels: [] }, Live: { LiveTraffics: [{ SectionID: 'S-' + a[2], TravelSpeed: 50 }] } }[a[1]] || {})); });
+  await new Promise(r => tdx.listen(0, '127.0.0.1', r)); const up = `http://127.0.0.1:${tdx.address().port}`;
+  // 直接測抓取：不經過每次間隔 1.2 秒的限速
+  const direct = async p => { const r = await fetch(up + p); return { status: r.status, data: r.status === 200 ? await r.json() : null }; }, two = { authorities: ['Freeway', 'Highway'] };
+  { const d = mkdtempSync(path.join(tmpdir(), 'flow-keep-')); await FS.syncStatic(direct, d, two); await FS.syncLive(direct, d, two);
+    const before = readFileSync(path.join(d, FS.LIVE_FILE)); mode = 'down';
+    const e = []; for (const f of [FS.syncLive, FS.syncStatic]) await f(direct, d, two).catch(x => e.push(x.message));
+    ok('TDX 全部失敗：回報錯誤，不會用空資料蓋掉原本的檔案', e.length === 2 && before.equals(readFileSync(path.join(d, FS.LIVE_FILE))) && Object.keys(FS.readGz(path.join(d, FS.STATIC_FILE)).byAuthority).length === 2);
+    mode = 'part'; const r = await FS.syncStatic(direct, d, two); ok('一個機關失敗：其他照常更新，失敗的沿用上次的路段', r.authorities === 1 && !!FS.readGz(path.join(d, FS.STATIC_FILE)).byAuthority.Freeway);
+    const l = await FS.syncLive(async p => { if (/Freeway/.test(p)) throw new Error('連線中斷'); return direct(p); }, d, two); ok('一個機關連線中斷：其他機關的即時資料照常寫入', l.sections === 1); mode = 'ok'; }
+  const env = c => ({ CACHE_DIR: c, TDX_UPSTREAM: up, WORKERS: '0', OSM_GRAPH_DIR: 'none', DATA_DIR: c, OSM_WARM: '' }), mk = () => { const c = mkdtempSync(path.join(tmpdir(), 'flow-poll-')); mkdirSync(c + '/traffic', { recursive: true }); return c; };
+  const fresh = c => writeFileSync(c + '/traffic/' + FS.STATIC_FILE, gzipSync(JSON.stringify({ byAuthority: {} }))), cfgOf = c => ({ cacheDir: c, log: false, tdx: { upstream: up }, traffic: { pollMin: 5 } });
+  { const c = mk(); fresh(c); writeFileSync(c + '/traffic/' + FS.LIVE_FILE, 'x'); seen.length = 0; const p = startFlowPoller(cfgOf(c), { getToken: async () => 'T', firstMs: 1, everyMs: 60e3 }); await new Promise(r => setTimeout(r, 300)); p.stop(); ok('檔案剛更新過（別的程序或剛重啟）：這次不呼叫 TDX', seen.length === 0); }
+  { const c = mk(); fresh(c); seen.length = 0; const p = startFlowPoller(cfgOf(c), { getToken: async () => 'TOKEN-A', firstMs: 1, everyMs: 60e3 }); const got = await until(() => seen.length > 0); p.stop(); ok('資料過期就更新，用傳入的 token', got && /Live\//.test(seen[0].url) && seen[0].auth === 'Bearer TOKEN-A'); }
+  { const c = mk(), e = env(c), a = busPlanner({ env: e, getToken: async () => 'T', loadDelayMs: 1e6, placesSync: false }), b = busPlanner({ env: { ...e, TRAFFIC_POLL_MIN: '0' }, getToken: async () => 'T', loadDelayMs: 1e6, placesSync: false });
+    ok('掛載模式：預設每 5 分鐘，TRAFFIC_POLL_MIN=0 關閉', a.cfg.traffic.pollMin === 5 && b.cfg.traffic.pollMin === 0 && logs.filter(x => /\[bus-planner\] 即時路況：每 5 分鐘/.test(x)).length === 1); await a.close(); await b.close(); }
+  console.log = log1; tdx.closeAllConnections?.(); tdx.close();
+}
 origLog(fails ? `\n✗ ${fails} 項失敗` : '\n✓ 即時路況測試全部通過');
 process.exit(fails ? 1 : 0);

@@ -231,7 +231,7 @@ export async function start(cfg = readConfig({ WORKERS: '1', ...process.env })) 
   // v1.15 即時路況定時更新（主執行緒只抓資料寫檔；各執行緒看到檔案變了會自己重新讀）
   if (cfg.transitSyncHours > 0 && cfg.osm && cfg.osm.enabled) startTransitSync(cfg);
   if (cfg.osm && cfg.osm.enabled) startPlacesSync(cfg);
-  if (cfg.traffic && cfg.traffic.pollMin > 0) startFlowPoller(cfg).catch(e => console.warn('   即時路況更新未啟動：' + e.message));
+  if (cfg.traffic && cfg.traffic.pollMin > 0) startFlowPoller(cfg);
   const stop = sig => { console.log(`收到 ${sig}，關閉中…`); server.close(() => be.close().finally(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };
   process.once('SIGTERM', () => stop('SIGTERM')); process.once('SIGINT', () => stop('SIGINT'));
   return server;
@@ -239,21 +239,35 @@ export async function start(cfg = readConfig({ WORKERS: '1', ...process.env })) 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) { loadDotEnv(); start(readConfig({ WORKERS: '1', ...process.env })); }   // 獨立執行：預設 1 個背景計算執行緒（WORKERS=0 改回主執行緒）
 
-// ---------- 即時路況定時更新（v1.15）----------
-async function startFlowPoller(cfg) {
-  const { resolveToken } = await import('../tools/_tdx.mjs'), { createTdxFetcher } = await import('./transit/snapshot.mjs'), F = await import('./traffic/flow-sync.mjs');
-  const tk = resolveToken(); if (!tk.getToken) { console.log('   即時路況：沒有 TDX 金鑰，不自動更新（npm run traffic:flow 可手動抓）'); return; }
-  const fetchJson = createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: tk.getToken }), dir = path.join(cfg.cacheDir, 'traffic');
-  let busy = false;
+// ---------- 即時路況定時更新（v1.15；v1.26 起掛在 server_2 時也會啟動）----------
+// getToken：掛載模式傳入 server_2 的 token.txt；沒有傳就照 tools/_tdx.mjs 的規則找。回傳 { stop }
+// 檔案還很新（別的程序或排程剛抓過、剛重新啟動）就跳過這次，不重複呼叫 TDX；全部失敗時保留上一份，超過 20 分鐘的即時資料規劃路線時不會採用
+export function startFlowPoller(cfg, { getToken = null, firstMs = 5000, everyMs = cfg.traffic.pollMin * 60e3, tag = '   ' } = {}) {
+  const dir = path.join(cfg.cacheDir, 'traffic'); let busy = false, fetchJson = null, F = null, lastErr = '', staticTry = 0, off = false;
+  const fail = (what, e) => { const m = what + '失敗：' + e.message; if (m !== lastErr) console.warn(tag + '即時路況：' + m); lastErr = m; };   // 同樣的錯誤只記一次
   const tick = async () => {
-    if (busy) return; busy = true;
+    if (busy || off) return; busy = true;
     try {
-      if (F.staticAgeMs(dir) > F.STATIC_MAX_AGE_MS) { const r = await F.syncStatic(fetchJson, dir); console.log(`   即時路況：靜態路段已更新（${r.authorities} 個機關）`); }
-      const l = await F.syncLive(fetchJson, dir); if (cfg.log) console.log(`   即時路況：${l.sections} 個路段（${new Date().toLocaleTimeString('zh-TW', { hour12: false })}）`);
-    } catch (e) { console.warn('   即時路況更新失敗：' + e.message); } finally { busy = false; }
+      F ||= await import('./traffic/flow-sync.mjs');
+      if (!fetchJson) {
+        const g = getToken || (await import('../tools/_tdx.mjs')).resolveToken().getToken;
+        if (!g) { console.log(tag + '即時路況：沒有 TDX 金鑰，不自動更新（npm run traffic:flow 可手動抓）'); stop(); return; }
+        fetchJson = (await import('./transit/snapshot.mjs')).createTdxFetcher({ upstream: cfg.tdx.upstream, getToken: g });
+      }
+      if (F.staticAgeMs(dir) > F.STATIC_MAX_AGE_MS && Date.now() - staticTry > 3600e3) {           // 抓不到時一小時後再試，不要每次都打 39 次
+        staticTry = Date.now();
+        try { const r = await F.syncStatic(fetchJson, dir); console.log(`${tag}即時路況：靜態路段已更新（${r.authorities} 個機關）`); } catch (e) { fail('靜態路段更新', e); }
+      }
+      if (F.staticAgeMs(dir) === Infinity || F.liveAgeMs(dir) < everyMs * 0.8) return;               // 沒有路段資料時，即時資料用不上
+      const l = await F.syncLive(fetchJson, dir);
+      if (lastErr) console.log(tag + '即時路況：恢復更新'); lastErr = '';
+      if (cfg.log) console.log(`${tag}即時路況：${l.sections} 個路段（${new Date().toLocaleTimeString('zh-TW', { hour12: false })}）`);
+    } catch (e) { fail('更新', e); } finally { busy = false; }
   };
-  console.log(`   即時路況：每 ${cfg.traffic.pollMin} 分鐘向 TDX 更新（TRAFFIC_POLL_MIN）`);
-  setTimeout(tick, 5000).unref(); setInterval(tick, cfg.traffic.pollMin * 60e3).unref();
+  const t0 = setTimeout(tick, firstMs), t1 = setInterval(tick, everyMs); t0.unref(); t1.unref();
+  const stop = () => { off = true; clearTimeout(t0); clearInterval(t1); };
+  console.log(`${tag}即時路況：每 ${everyMs / 60e3} 分鐘向 TDX 更新`);
+  return { stop };
 }
 
 // ---------- 大眾運輸資料定時同步（v1.16）：用子行程跑 tools/transit-sync.mjs（全台公車建資料要 1.5 GB 記憶體，不放在主行程）----------
