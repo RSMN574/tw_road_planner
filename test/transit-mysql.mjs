@@ -94,6 +94,8 @@ console.log('⑤ 伺服器載入範圍：TRANSIT_* ＞ selection.json ＞ 預設
 { const T = { city: 'Taichung', metro: ['TMRT'], rail: ['TRA', 'THSR'] };
   ok('沒有 selection.json → 預設', S.effectiveSelection({ ...T, explicit: false }, TDIR).from === '預設');
   writeFileSync(path.join(TDIR, 'selection.json'), JSON.stringify({ city: '', operators: [], rail: ['TRA'], source: 'mysql' }));
+  const p = S.effectiveSelection({ ...T, metro: ['KRTC'], explicit: true, set: { city: false, metro: true, rail: false } }, TDIR), sel0 = S.readSelection(TDIR);
+  ok('只設 TRANSIT_METRO → 捷運照設定，公車與軌道仍照 selection.json', p.city === sel0.city && p.operators.join() === 'KRTC' && p.rail.join() === sel0.rail.join(), JSON.stringify(p));
   const a = S.effectiveSelection({ ...T, explicit: false }, TDIR), b = S.effectiveSelection({ ...T, explicit: true }, TDIR);
   ok('沒有設定 TRANSIT_* → 照 selection.json；有設定 → 照設定', a.from === 'selection.json' && a.rail.join() === 'TRA' && !a.operators.length && b.from === 'TRANSIT_*' && b.operators[0] === 'TMRT'); }
 { E.resetTransit(); E.transitConfigure({ cacheDir: DIR, transit: { city: 'Taichung', metro: ['TMRT'], rail: ['TRA', 'THSR'], explicit: false, maxWalkM: 1000 } });

@@ -170,5 +170,6 @@ export function transitPlan(q, router) {
       if (l.to && l.to.lat != null) prev = [l.to.lat, l.to.lon]; else if (l.at) prev = [l.at.lat, l.at.lon];
     }
   }
+  if ((!modes.length || modes.includes('bus')) && !c.store.stops.some(s => s.mode === 'bus')) r.notes = ['伺服器目前沒有公車資料，只列出捷運、輕軌與鐵路', ...r.notes];
   return { ...r, modeLabels: MODE_LABEL, data: { version: c.store.version, builtAt: c.store.builtAt, transfers: c.tr.stats, injected } };
 }

@@ -130,7 +130,8 @@ export function readSelection(dir) {
 }
 // 伺服器要載入的範圍：有設定 TRANSIT_* 就照設定；沒有就照 selection.json；都沒有用預設
 export function effectiveSelection(T, dir) {
-  const s = T && !T.explicit ? readSelection(dir) : null;
+  const set = T && T.set, part = !!(T && T.explicit && set && !(set.city && set.metro && set.rail)), s = T && (!T.explicit || part) ? readSelection(dir) : null;
+  if (s && part) return { city: set.city ? T.city : s.city, operators: set.metro ? T.metro : s.operators, rail: set.rail ? T.rail : s.rail, from: 'TRANSIT_*＋selection.json' };
   return s ? { city: s.city, operators: s.operators, rail: s.rail, from: 'selection.json' } : { city: T.city, operators: T.metro, rail: T.rail, from: T.explicit ? 'TRANSIT_*' : '預設' };
 }
 export function createTransitData({ dir, city = 'Taichung', operators = ['TMRT'], rail = [], extras = false, fetchJson = null, now = () => Date.now(), log = () => {} }) {
