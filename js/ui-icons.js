@@ -54,9 +54,16 @@ const IC_P = {
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
   list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
   flag: 'M6 21V4M6 4h11l-2 4 2 4H6',
+  // 地圖標記（v1.26）
+  from: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z', star: 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z', charge: 'M13 2 5 13.5h6L10 22l9-12h-6.5z',
+  bus: 'M7 3h10a2 2 0 0 1 2 2v12H5V5a2 2 0 0 1 2-2zM5 11h14M8 17v3M16 17v3M8.5 14h.01M15.5 14h.01',
+  metro: 'M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 10h14M12 3v7M7 21l2-4M17 21l-2-4M8.5 13.5h.01M15.5 13.5h.01',
+  train: 'M12 3c4 0 6 2.5 6.5 7l.5 4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3l.5-4C6 5.5 8 3 12 3zM7 10h10M7 21l2-4M17 21l-2-4M12 13.5h.01',
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6',
   t_waypoint: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM9.5 9.5l2 2 3.5-3.5'
 };
+// 圖案的路徑（地圖標記用）；沒有這個名稱回 null
+export const iconPath = name => (Object.prototype.hasOwnProperty.call(IC_P, name) ? IC_P[name] : null);
 export function icon(name, size = 24, extra = '') {
   const d = IC_P[name] || IC_P.more;
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"${extra}><path d="${d}"/></svg>`;

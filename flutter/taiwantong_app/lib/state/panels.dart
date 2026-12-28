@@ -10,6 +10,7 @@ import '../core/navigation_engine.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import '../map/map_handle.dart';
+import '../map/map_icons.dart';
 import '../map/map_style.dart';
 import '../services/nav_session.dart';
 import 'app_model.dart';
@@ -43,7 +44,7 @@ class PlacePanel extends PanelModel {
   bool get showsStops => true;
   @override
   void show() {
-    app.map.setData(MapSources.pins, [pointFeature(place.at, {'icon': 'pin', 'order': 1})]);
+    app.map.setData(MapSources.pins, [pointFeature(place.at, {'icon': placeMarker(place.icon), 'order': 1})]);
     unawaited(_detail());
   }
 
@@ -90,7 +91,7 @@ class ResultsPanel extends PanelModel {
   }
 
   @override
-  void show() => app.map.setData(MapSources.pins, [for (final (i, p) in (results.value ?? const <Place>[]).indexed) pointFeature(p.at, {'icon': 'pin-poi', 'order': 100 - i, 'i': i})]);
+  void show() => app.map.setData(MapSources.pins, [for (final (i, p) in (results.value ?? const <Place>[]).indexed) pointFeature(p.at, {'icon': placeMarker(p.icon, small: true), 'order': 100 - i, 'i': i})]);
   @override
   void frame() {
     final v = results.value;
@@ -207,15 +208,14 @@ List<LatLon> drawItinerary(MapHandle map, Itinerary it) {
 
 class PlanPanel extends PanelModel {
   /// from 為 null＝目前位置。
-  PlanPanel(super.app, {this.from, required this.to}) : mode = app.settings.mode, heavy = app.settings.heavy {
+  PlanPanel(super.app, {this.from, required this.to}) : mode = app.settings.mode {
     unawaited(plan());
   }
   Place? from;
   Place? to;
 
-  /// car、transit、moto、bike、walk。
+  /// car、moto（一般機車）、heavy（大型重機）、transit、bike、walk。
   String mode;
-  bool heavy;
 
   /// 大眾運輸的出發時間（台北時間）；null＝現在。
   DateTime? departAt;
@@ -228,7 +228,6 @@ class PlanPanel extends PanelModel {
   Timer? _retry;
 
   bool get isTransit => mode == 'transit';
-  String get apiMode => mode == 'moto' && heavy ? 'heavy' : mode;
   bool get fromHere => from == null;
   NavRoute? get route => isTransit ? null : routes?.value?.routes.elementAtOrNull(selected);
 
@@ -265,7 +264,7 @@ class PlanPanel extends PanelModel {
       // 伺服器剛啟動時大眾運輸資料要載入 1～2 分鐘：自動再試
       if (r.error?.code == 'TRANSIT_LOADING') _retry = Timer(Duration(seconds: (r.error!.retryAfterS ?? 20).clamp(5, 60)), () => unawaited(plan()));
     } else {
-      final r = await attempt(() => app.api.route(start, target.at, apiMode));
+      final r = await attempt(() => app.api.route(start, target.at, mode));
       if (disposed || seq != _seq) return;
       routes = r;
     }
@@ -288,12 +287,6 @@ class PlanPanel extends PanelModel {
     if (m == mode) return;
     mode = m;
     app.settings.setMode(m);
-    unawaited(plan());
-  }
-
-  void setHeavy(bool v) {
-    heavy = v;
-    app.settings.setHeavy(v);
     unawaited(plan());
   }
 

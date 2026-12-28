@@ -1,8 +1,9 @@
-// MapLibre 樣式（淺色、深色）。底圖圖層對應 server/osm/mvt.mjs；配色與網頁版 js/basemap.js、js/osm.js 一致
+// MapLibre 樣式。底圖圖層對應 server/osm/mvt.mjs；顏色在 map_palettes.g.dart（由網頁版的 js/map-styles.js 產生）
 import 'dart:convert';
 import 'dart:io' show Platform;
 
 import '../theme/app_theme.dart';
+import 'map_palettes.g.dart';
 
 /// App 自己畫在地圖上的資料來源（一開始是空的，由 MapHandle.setData 更新）。
 abstract final class MapSources {
@@ -12,35 +13,8 @@ abstract final class MapSources {
 
 String _hex(int argb) => '#${(argb & 0xffffff).toRadixString(16).padLeft(6, '0')}';
 
-class _Pal {
-  const _Pal({
-    required this.sea, required this.land, required this.water, required this.river, required this.green, required this.rail, required this.railDash, required this.subway, required this.admin4, required this.admin7,
-    required this.place, required this.station, required this.landmark, required this.halo, required this.casing, required this.arrow, required this.roadLabel, required this.building, required this.roads, required this.roadDefault,
-  });
-  final String sea, land, water, river, rail, railDash, subway, admin4, admin7, station, landmark, halo, casing, arrow, roadLabel, building, roadDefault;
-  final List<String> green; // sub 0～9
-  final List<String> place; // rank 0～6
-  final Map<String, String> roads;
-}
-
-const _light = _Pal(
-  sea: '#AAD3DF', land: '#F2EFE9', water: '#AAD3DF', river: '#8CC4D6', green: ['#D5EDC4', '#CDEBB8', '#ADD19E', '#D5EDC4', '#EEF0D5', '#D1E0C3', '#F5E9C6', '#C9E1D6', '#C3E6B1', '#B9DBA6'],
-  rail: '#8A8A8A', railDash: '#FFFFFF', subway: '#7B5BA6', admin4: '#9C7FB8', admin7: '#B9A6CC', place: ['#333333', '#222222', '#333333', '#444444', '#555555', '#666666', '#777777'],
-  station: '#1A5FB4', landmark: '#6B4E16', halo: '#FFFFFF', casing: '#CBD5E1', arrow: '#64748B', roadLabel: '#475569', building: '#DAD2C5', roadDefault: '#FFFFFF',
-  roads: {
-    'motorway': '#F59E0B', 'trunk': '#FB923C', 'primary': '#FCD34D', 'secondary': '#FDE68A', 'motorway_link': '#F59E0B', 'trunk_link': '#FB923C', 'primary_link': '#FCD34D', 'secondary_link': '#FDE68A',
-    'living_street': '#F1F5F9', 'busway': '#BFDBFE', 'track': '#D6B38A', 'pedestrian': '#E2E8F0', 'footway': '#FCA5A5', 'path': '#A8A29E', 'steps': '#F87171', 'cycleway': '#60A5FA', 'bridleway': '#A8A29E', 'corridor': '#CBD5E1', 'ferry': '#38BDF8', 'pier_link': '#94A3B8',
-  },
-);
-const _dark = _Pal(
-  sea: '#0F2B3A', land: '#1B1E24', water: '#123448', river: '#1D4A63', green: ['#20321F', '#1E3322', '#1A2E1F', '#20321F', '#252A1E', '#212C22', '#2E2A1E', '#1C2E2A', '#1F3420', '#1A2F1E'],
-  rail: '#6C717A', railDash: '#2A2F38', subway: '#9C7CD0', admin4: '#7E6A99', admin7: '#5C5070', place: ['#E3E6EA', '#E8EAED', '#D6D9DE', '#C4C9D0', '#AEB4BC', '#9AA0A6', '#8A9097'],
-  station: '#8AB4F8', landmark: '#D9B97A', halo: '#151922', casing: '#232833', arrow: '#9AA0A6', roadLabel: '#C4C9D0', building: '#2E343F', roadDefault: '#3D4452',
-  roads: {
-    'motorway': '#C98A2B', 'trunk': '#B9772F', 'primary': '#8F7A3A', 'secondary': '#6F6A48', 'tertiary': '#4A5263', 'motorway_link': '#A8752B', 'trunk_link': '#9A6630', 'primary_link': '#7A6A36', 'secondary_link': '#5F5C44', 'tertiary_link': '#434B5A',
-    'unclassified': '#424A59', 'living_street': '#363C48', 'busway': '#2F4A6E', 'service': '#343A46', 'track': '#5B4A36', 'pedestrian': '#3A404C', 'footway': '#7A4A4A', 'path': '#5A5550', 'steps': '#8A4646', 'cycleway': '#3A5F8F', 'bridleway': '#5A5550', 'corridor': '#444A55', 'ferry': '#3B7FA3', 'pier_link': '#4A5260',
-  },
-);
+/// 使用者選的樣式（auto 或不認得的名稱：依介面深淺色）→ 實際的樣式名稱。
+String resolveMapStyle(String name, {required bool dark}) => mapPalettes.containsKey(name) ? name : (dark ? 'dark' : 'standard');
 
 /// 道路寬度：低縮放用像素（w）、高縮放用公尺（m）。
 const _roadW = <String, (double w, double m)>{
@@ -64,8 +38,9 @@ Object _width({double extra = 0}) => [
 
 String get _assetRoot => Platform.isIOS ? 'asset://Frameworks/App.framework/flutter_assets' : 'asset://flutter_assets';
 
-String buildMapStyle({required String tiles, required bool dark, bool buildings3d = true, int revision = 0}) {
-  final p = dark ? _dark : _light, c = dark ? AppColors.dark : AppColors.light;
+/// [style] 是 [mapPalettes] 的名稱；[tag] 改變就會重新載入樣式與圖示。
+String buildMapStyle({required String tiles, required String style, bool buildings3d = true, int revision = 0, String tag = ''}) {
+  final p = mapPalettes[style]!, dark = p.dark, c = dark ? AppColors.dark : AppColors.light;
   const src = 'osm', font = ['roboto'];
   final route = _hex(c.route.toARGB32()), routeCase = _hex(c.routeCasing.toARGB32()), alt = _hex(c.routeAlt.toARGB32()), done = _hex(c.routeDone.toARGB32());
   const round = {'line-cap': 'round', 'line-join': 'round'};
@@ -77,7 +52,7 @@ String buildMapStyle({required String tiles, required bool dark, bool buildings3
   final flow = ['match', ['get', 'level'], 2, _hex(c.slow.toARGB32()), 3, _hex(c.jam.toARGB32()), 4, _hex(c.jam.toARGB32()), route];
 
   return jsonEncode({
-    'version': 8, 'name': 'taiwantong-${dark ? 'dark' : 'light'}-$revision', 'glyphs': '$_assetRoot/assets/glyphs/{fontstack}/{range}.pbf',
+    'version': 8, 'name': 'taiwantong-$style-$revision-$tag', 'glyphs': '$_assetRoot/assets/glyphs/{fontstack}/{range}.pbf',
     'sources': {
       src: {'type': 'vector', 'tiles': [tiles], 'minzoom': 5, 'maxzoom': 16, 'bounds': [117.5, 21.0, 123.5, 26.8], 'attribution': '© OpenStreetMap contributors'},
       for (final s in MapSources.all) s: {'type': 'geojson', 'data': {'type': 'FeatureCollection', 'features': <Object>[]}},
@@ -128,9 +103,9 @@ String buildMapStyle({required String tiles, required bool dark, bool buildings3
           layout: {'text-field': ['get', 'name'], 'text-font': font, 'text-size': 11.5, 'text-max-width': 8, 'text-padding': 8}, paint: {'text-color': p.landmark, 'text-halo-color': p.halo, 'text-halo-width': 1.4}),
       layer('place-village', 'symbol', 'place', min: 11, filter: ['all', ['==', ['get', 'kind'], 'place'], ['>', ['get', 'rank'], 3]],
           layout: {'text-field': ['get', 'name'], 'text-font': font, 'text-size': 11, 'symbol-sort-key': ['get', 'rank'], 'text-padding': 8}, paint: {'text-color': p.place[5], 'text-halo-color': p.halo, 'text-halo-width': 1.4}),
-      layer('place-station-dot', 'circle', 'place', min: 11, filter: ['==', ['get', 'kind'], 'station'], paint: {'circle-radius': 3.5, 'circle-color': '#ffffff', 'circle-stroke-color': p.station, 'circle-stroke-width': 2}),
+      // 車站的圖示（place-station-dot）由 MapHandle 在載入圖片後加入
       layer('place-station', 'symbol', 'place', min: 11, filter: ['==', ['get', 'kind'], 'station'],
-          layout: {'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.6]}, paint: {'text-color': p.station, 'text-halo-color': p.halo, 'text-halo-width': 1.6}),
+          layout: {'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.8]}, paint: {'text-color': p.station, 'text-halo-color': p.halo, 'text-halo-width': 1.6}),
       layer('place-city', 'symbol', 'place', max: 15, filter: ['all', ['==', ['get', 'kind'], 'place'], ['<=', ['get', 'rank'], 3]],
           layout: {'text-field': ['get', 'name'], 'text-font': font, 'text-size': _match('rank', {1: 16, 2: 14.5}, 13), 'symbol-sort-key': ['get', 'rank']}, paint: {'text-color': p.place[1], 'text-halo-color': p.halo, 'text-halo-width': 1.8}),
       // ---- 站牌、車輛、標記、目前位置（圖示由 MapHandle 載入樣式後加入）----

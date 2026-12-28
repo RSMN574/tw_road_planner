@@ -5,18 +5,15 @@
 import { State } from './state.js';
 import { esc } from './util.js';
 import { lonLatToWorld } from './geo.js';
+import { mapLook } from './map-look.js';
+import { markerGlyphName, markerSvg } from './map-markers.js';
+import { iconPath } from './ui-icons.js';
 import { labelBBox, scheduleRender, worldToScreen } from './render-core.js';
 
 const bmS = { tiles: new Map(), inflight: new Set(), fail: new Map(), on: true, avail: null };
 const BM_EXT = 4096, BM_MAX = 400;
 const bmKey = (z, x, y) => z + '/' + x + '/' + y;
-// 配色：淺色、深色各一組（只用自繪色票，沒有使用其他地圖服務的樣式）
-const BM_PAL = {
-  light: { sea: '#AAD3DF', land: '#F2EFE9', water: '#AAD3DF', river: '#8CC4D6', green: { 1: '#CDEBB8', 2: '#ADD19E', 3: '#D5EDC4', 4: '#EEF0D5', 5: '#D1E0C3', 6: '#F5E9C6', 7: '#C9E1D6', 8: '#C3E6B1', 9: '#B9DBA6', 0: '#D5EDC4' },
-    rail: '#8A8A8A', railDash: '#FFFFFF', subway: '#7B5BA6', admin4: '#9C7FB8', admin7: '#B9A6CC', place: ['#333', '#222', '#333', '#444', '#555', '#666', '#777'], station: '#1A5FB4', landmark: '#6B4E16', halo: '#FFFFFF' },
-  dark: { sea: '#0F2B3A', land: '#1B1E24', water: '#123448', river: '#1D4A63', green: { 1: '#1E3322', 2: '#1A2E1F', 3: '#20321F', 4: '#252A1E', 5: '#212C22', 6: '#2E2A1E', 7: '#1C2E2A', 8: '#1F3420', 9: '#1A2F1E', 0: '#20321F' },
-    rail: '#6C717A', railDash: '#2A2F38', subway: '#9C7CD0', admin4: '#7E6A99', admin7: '#5C5070', place: ['#E3E6EA', '#E8EAED', '#D6D9DE', '#C4C9D0', '#AEB4BC', '#9AA0A6', '#8A9097'], station: '#8AB4F8', landmark: '#D9B97A', halo: '#151922' }
-};
+// 配色在 map-styles.js（目前選的樣式由 map-look.js 給）
 const bmLon = (x, z, tx) => (x + tx / BM_EXT) / 2 ** z * 360 - 180;
 const bmLat = (y, z, ty) => { const n = Math.PI - 2 * Math.PI * (y + ty / BM_EXT) / 2 ** z; return 180 / Math.PI * Math.atan(Math.sinh(n)); };
 // 圖磚座標 → 世界座標（解碼一次，之後每次重畫只做 worldToScreen）
@@ -48,7 +45,7 @@ function bmTiles(o) {
 // phase 'under'：回傳 SVG 字串（海、陸地、綠地、水域、河流、行政區界、鐵路）；phase 'labels'：回傳標籤候選（給 placeLabels）
 export function drawBasemap(o) {
   if (!bmS.on || bmS.avail === false) return o.phase === 'labels' ? [] : '';
-  const P = o.dark ? BM_PAL.dark : BM_PAL.light, { use } = bmTiles(o);
+  const P = mapLook(), { use } = bmTiles(o);
   if (o.phase === 'labels') {
     const out = [], seen = new Set();
     for (const t of use) for (const l of t.labels) {
@@ -57,7 +54,7 @@ export function drawBasemap(o) {
       const big = l.kind === 8 && l.rank <= 3, fs = l.kind === 8 ? [0, 16, 15, 13, 12, 11, 10][l.rank] || 10 : 11;
       // 優先順序（segLen 越大越先放）：縣市 ＞ 鄉鎮區 ＞ 鐵路車站 ＞ 村里 ＞ 地標 ＞ 路名（路名的 segLen 在 60～300 之間）
       const pri = l.kind === 8 ? [0, 6000, 5000, 4000, 2000, 900, 700][l.rank] : l.kind === 9 ? (l.sub === 3 || l.sub === 4 ? 2500 : 3000) : 1200;
-      out.push({ x, y: y + (l.kind === 8 ? 4 : -6), text: l.name, segLen: pri, bbox: labelBBox(x, y, l.name), bm: { kind: l.kind, sub: l.sub, fs, bold: big, color: l.kind === 9 ? P.station : l.kind === 10 ? P.landmark : P.place[l.rank] || P.place[6], px: x, py: y } });
+      out.push({ x, y: y + (l.kind === 8 ? 4 : l.kind === 9 ? -11 : -6), text: l.name, segLen: pri, bbox: labelBBox(x, y, l.name), bm: { kind: l.kind, sub: l.sub, fs, bold: big, color: l.kind === 9 ? P.station : l.kind === 10 ? P.landmark : P.place[l.rank] || P.place[6], px: x, py: y } });
     }
     return out;
   }
@@ -87,7 +84,7 @@ export function drawBasemap(o) {
 // 鐵路與捷運畫在道路之上（台灣的鐵路多半高架或地下，畫在上面才看得到路線）
 export function drawRailOver(o) {
   if (!bmS.on || bmS.avail === false) return '';
-  const P = o.dark ? BM_PAL.dark : BM_PAL.light, { use } = bmTiles(o), rail = [], lines = {};
+  const P = mapLook(), { use } = bmTiles(o), rail = [], lines = {};
   for (const t of use) for (const [s, tun, col, r] of t.rail) { const d = bmPathD(r); if (s === 3 || s === 4 || s === 5 || col) { const k = (col || P.subway) + '|' + (tun ? 1 : 0); (lines[k] = lines[k] || []).push(d); } else rail.push(d); }
   let h = ''; const w = Math.max(1.6, Math.min(4, ((o.dz || 10) - 8) * 0.5));
   if (rail.length) { const d = rail.join(''); h += `<path d="${d}" fill="none" stroke="${P.rail}" stroke-width="${(w + 1).toFixed(1)}"/><path d="${d}" fill="none" stroke="${P.railDash}" stroke-width="${(w - 0.6).toFixed(1)}" stroke-dasharray="6 6"/>`; }
@@ -97,11 +94,10 @@ export function drawRailOver(o) {
 // 標籤（placeLabels 放好之後）：地名、車站（小圓點）、地標（小方塊）
 export function basemapLabelSvg(c, P) {
   const b = c.bm; let h = '';
-  if (b.kind === 9) h += `<circle cx="${b.px.toFixed(1)}" cy="${b.py.toFixed(1)}" r="3.5" fill="#fff" stroke="${b.color}" stroke-width="2"/>`;
+  if (b.kind === 9) { const k = b.sub === 1 || b.sub === 2 ? 'train' : 'metro'; h += `<g transform="translate(${b.px.toFixed(1)} ${b.py.toFixed(1)})">${markerSvg({ shape: 'circle', preset: k, glyph: iconPath(markerGlyphName(k)), scale: 0.5 }).svg}</g>`; }
   else if (b.kind === 10) h += `<rect x="${(b.px - 3).toFixed(1)}" y="${(b.py - 3).toFixed(1)}" width="6" height="6" rx="1" fill="${b.color}"/>`;
   return h + `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" font-size="${b.fs}"${b.bold ? ' font-weight="700"' : ''} fill="${b.color}" stroke="${P.halo}" stroke-width="3" paint-order="stroke">${esc(c.text)}</text>`;
 }
-export const basemapPalette = dark => (dark ? BM_PAL.dark : BM_PAL.light);
 export function basemapOn(v) { bmS.on = !!v; try { localStorage.setItem('ui.basemap', JSON.stringify(bmS.on)); } catch {} const c = document.getElementById('bmChk'); if (c) c.checked = bmS.on; scheduleRender(); }
 export const basemapDebug = () => ({ on: bmS.on, avail: bmS.avail, tiles: bmS.tiles.size, inflight: bmS.inflight.size });
 export function init() {

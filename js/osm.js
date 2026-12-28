@@ -12,7 +12,8 @@ import { getMode, getVehicleKey, osmLimitAt, speedLimitText } from './vehicle.js
 import { clientToWorld, fitBase, labelBBox, placeLabels, render, resetView, scheduleRender, screenToWorld, unrotate, worldToScreen } from './render-core.js';
 import { ZOOM, currentZoom, metersPerPixel, syncMapUi, visibleFlatQuad } from './map-view.js';
 import { drawBuildings } from './osm-buildings.js';
-import { basemapLabelSvg, basemapPalette, drawBasemap, drawRailOver } from './basemap.js';
+import { basemapLabelSvg, drawBasemap, drawRailOver } from './basemap.js';
+import { mapLook } from './map-look.js';
 
 // ---------- 狀態 ----------
 export const osmOn = () => !!(State.osm && State.osm.avail);
@@ -190,19 +191,12 @@ export async function osmInspect(x, y, box) {                     // x, y：世�
 // v1.11：圖磚最高 z18（512 像素；＝一般網頁地圖的 z19）。再放大是向量 overzoom（座標量化約 3.4 cm，不會模糊），上限見 map-view.ZOOM
 const OSM_ZMIN = 6, OSM_ZMAX = ZOOM.tileMax512, OSM_CACHE_MAX = 700, OSM_PARALLEL = 6, OSM_MAX_TILES = 120;
 // 樣式：顏色、寬度（像素，依縮放加粗）、外框
-// v1.12 深色地圖：道路自己的深色配色（不再把整張地圖反相）；主色調與介面 token 一致
-const OSM_DARK = { motorway: '#c98a2b', trunk: '#b9772f', primary: '#8f7a3a', secondary: '#6f6a48', tertiary: '#4a5263', motorway_link: '#a8752b', trunk_link: '#9a6630', primary_link: '#7a6a36', secondary_link: '#5f5c44', tertiary_link: '#434b5a',
-  unclassified: '#424a59', residential: '#3d4452', road: '#3d4452', living_street: '#363c48', busway: '#2f4a6e', service: '#343a46', track: '#5b4a36', escape: '#3d4452', pedestrian: '#3a404c', footway: '#7a4a4a', path: '#5a5550',
-  steps: '#8a4646', cycleway: '#3a5f8f', bridleway: '#5a5550', corridor: '#444a55', ferry: '#3b7fa3', pier_link: '#4a5260', default: '#3d4452' };
-export function osmPalette() { const dark = typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme === 'dark';
-  return dark ? { dark, casing: '#232833', arrow: '#9aa0a6', label: '#c4c9d0', halo: '#151922', bld: ['#2b303b', '#3a404c', '#262a33', '#343a45'], bld3d: ['#4a4f5a', '#5f6470', '#3a3f49', '#2f343d'] }
-              : { dark, casing: '#cbd5e1', arrow: '#64748b', label: '#475569', halo: '#ffffff', bld: ['#e4ddd2', '#cfc6b8', '#ece7df', '#d6cfc4'], bld3d: ['#a8a29e', '#78716c', '#e7e5e4', '#cbd5e1'] }; }
+export function osmPalette() { const s = mapLook(); return { dark: s.dark, casing: s.casing, arrow: s.arrow, label: s.roadLabel, halo: s.halo, roads: s.roads }; }
+// 道路 [像素寬度（依縮放加粗）, 有沒有外框]；顏色在 map-styles.js
 const OSM_STYLE = {
-  motorway: ['#f59e0b', 3.2, 1], trunk: ['#fb923c', 2.8, 1], primary: ['#fcd34d', 2.4, 1], secondary: ['#fde68a', 2.0, 1], tertiary: ['#ffffff', 1.8, 1],
-  motorway_link: ['#f59e0b', 1.6, 1], trunk_link: ['#fb923c', 1.5, 1], primary_link: ['#fcd34d', 1.4, 1], secondary_link: ['#fde68a', 1.3, 1], tertiary_link: ['#ffffff', 1.2, 1],
-  unclassified: ['#ffffff', 1.4, 1], residential: ['#ffffff', 1.3, 1], road: ['#ffffff', 1.2, 1], living_street: ['#f1f5f9', 1.2, 1], busway: ['#bfdbfe', 1.2, 1], service: ['#ffffff', 0.9, 1], track: ['#d6b38a', 0.9, 0], escape: ['#ffffff', 0.9, 1],
-  pedestrian: ['#e2e8f0', 1.1, 1], footway: ['#fca5a5', 0.7, 0], path: ['#a8a29e', 0.7, 0], steps: ['#f87171', 0.9, 0], cycleway: ['#60a5fa', 0.8, 0], bridleway: ['#a8a29e', 0.7, 0], corridor: ['#cbd5e1', 0.6, 0],
-  ferry: ['#38bdf8', 1.4, 0], pier_link: ['#94a3b8', 0.8, 0]
+  motorway: [3.2, 1], trunk: [2.8, 1], primary: [2.4, 1], secondary: [2, 1], tertiary: [1.8, 1], motorway_link: [1.6, 1], trunk_link: [1.5, 1], primary_link: [1.4, 1], secondary_link: [1.3, 1], tertiary_link: [1.2, 1],
+  unclassified: [1.4, 1], residential: [1.3, 1], road: [1.2, 1], living_street: [1.2, 1], busway: [1.2, 1], service: [0.9, 1], track: [0.9, 0], escape: [0.9, 1],
+  pedestrian: [1.1, 1], footway: [0.7, 0], path: [0.7, 0], steps: [0.9, 0], cycleway: [0.8, 0], bridleway: [0.7, 0], corridor: [0.6, 0], ferry: [1.4, 0], pier_link: [0.8, 0]
 };
 // 道路典型寬度（公尺；一條 OSM way＝一個行車方向的車道組或雙向道路）：OSM 沒標 width／lanes 時，高縮放的線寬用這個
 const OSM_WIDTH_M = { motorway: 11, motorway_link: 5, trunk: 10, trunk_link: 5, primary: 10, primary_link: 5, secondary: 8, secondary_link: 5, tertiary: 7, tertiary_link: 4.5, unclassified: 6, residential: 5, road: 5, living_street: 4,
@@ -246,7 +240,7 @@ function osmDecode(t) {
 }
 // 畫底圖（render-core.drawGrid 呼叫）：先用已快取的圖磚畫（較粗的層級當暫時的替代），缺的再去抓
 export function drawOsmBase() {
-  const PAL = osmPalette(), osmStyleOf = hw => { const s = OSM_STYLE[hw] || ['#ffffff', 1, 1]; return PAL.dark ? [OSM_DARK[hw] || OSM_DARK.default, s[1], s[2]] : s; };
+  const PAL = osmPalette(), osmStyleOf = hw => [PAL.roads[hw] || PAL.roads.default, ...(OSM_STYLE[hw] || [1, 1])];
   if (!osmOn() || !State.base || !svg || !svg.clientWidth) return;
   const S = State.osm, v = osmView(); let z = osmZoom(v.dpp), x0, x1, y0, y1;
   for (;; z--) { x0 = osmLon2x(v.w0, z); x1 = osmLon2x(v.e0, z); y0 = osmLat2y(v.n0, z); y1 = osmLat2y(v.s0, z); if ((x1 - x0 + 1) * (y1 - y0 + 1) <= OSM_MAX_TILES || z <= OSM_ZMIN) break; }   // 3D 看很遠時圖磚太多：整個畫面改用較粗的層級
@@ -275,13 +269,13 @@ export function drawOsmBase() {
       px = sx; py = sy;
     }
     if (!inside) continue;
-    let wk = r.hw; if (metric) { const st = OSM_STYLE[r.hw] || ['#fff', 1, 1], px = Math.max(st[1] * zk, (r.wm || OSM_WIDTH_M[r.hw] || 4) / mpp); wk = r.hw + '|' + Math.min(400, Math.round(px * 2) / 2); }
+    let wk = r.hw; if (metric) { const st = OSM_STYLE[r.hw] || [1, 1], px = Math.max(st[0] * zk, (r.wm || OSM_WIDTH_M[r.hw] || 4) / mpp); wk = r.hw + '|' + Math.min(400, Math.round(px * 2) / 2); }
     (paths[wk] = paths[wk] || []).push(d);
     if (arrowOn && r.ow) osmArrows(r, arrows);
     if (best && bl > 60) labels.push({ x: best[0], y: best[1] + 4, text: r.name, segLen: bl + (OSM_ORDER.indexOf(r.hw) * 20), bbox: labelBBox(best[0], best[1] + 4, r.name) });
   }
   // v1.22 底圖資訊：海、陸地、綠地、水域、河流、行政區界畫在道路下面；鐵路與捷運畫在道路上面；地名、車站、地標和路名一起避讓
-  const bo = { z, x0, x1, y0, y1, dz, W, H, dark: PAL.dark, ver: ((S.info && S.info.version) || '') + '|' + ((S.info && S.info.basemap && S.info.basemap.version) || '') };
+  const bo = { z, x0, x1, y0, y1, dz, W, H, ver: ((S.info && S.info.version) || '') + '|' + ((S.info && S.info.basemap && S.info.basemap.version) || '') };
   let h = '<g id="osmBase">' + drawBasemap({ ...bo, phase: 'under' }) + drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: 'base', view: v });
   const keys = Object.keys(paths), keyOrder = k => { const [hw, px] = k.split('|'); return OSM_ORDER.indexOf(hw) * 1000 + (px ? +px : 0); };
   keys.sort((a, b) => keyOrder(a) - keyOrder(b));
@@ -295,7 +289,7 @@ export function drawOsmBase() {
   h += drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: '3d' });
   const byName = new Map(); for (const c of labels) { const o = byName.get(c.text); if (!o || c.segLen > o.segLen) byName.set(c.text, c); }   // 雙向分隔的道路是兩條 way：同名只標一次
   const fs = Number.isFinite(dz) && dz >= 18 ? 13 : 11;
-  const BP = basemapPalette(PAL.dark), cands = [...drawBasemap({ ...bo, phase: 'labels' }), ...byName.values()];
+  const BP = mapLook(), cands = [...drawBasemap({ ...bo, phase: 'labels' }), ...byName.values()];
   for (const c of placeLabels(cands, (Number.isFinite(dz) && dz >= 17 ? 30 : 18) + 40)) h += c.bm ? basemapLabelSvg(c, BP) : `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${PAL.label}" stroke="${PAL.halo}" stroke-width="3" paint-order="stroke">${esc(c.text)}</text>`;
   h += drawBuildings({ z, dz, mpp, bx0, bx1, by0, by1, phase: 'labels' });
   if (S.inspect) { const [ix, iy] = worldToScreen(S.inspect[0], S.inspect[1]); h += `<circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="6" fill="#f59e0b" stroke="#fff" stroke-width="2"/>`; }

@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 import '../core/geo.dart';
 import '../data/models.dart';
 import '../map/map_handle.dart';
+import '../map/map_icons.dart';
+import '../map/map_palettes.g.dart';
+import '../map/map_style.dart';
 import '../map/map_view.dart';
 import '../state/app_model.dart';
 import '../state/panels.dart';
@@ -91,7 +94,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context), top = app.panel, dark = Theme.of(context).brightness == Brightness.dark, pad = MediaQuery.paddingOf(context);
+    final app = AppScope.of(context), top = app.panel, style = resolveMapStyle(app.settings.mapStyle, dark: Theme.of(context).brightness == Brightness.dark), dark = mapPalettes[style]!.dark, pad = MediaQuery.paddingOf(context);
     return PopScope(
       canPop: top == null,
       onPopInvokedWithResult: (did, _) async {
@@ -109,7 +112,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           body: Stack(children: [
             Positioned.fill(
               child: MapView(
-                key: ValueKey(app.api.base), handle: app.map, tiles: app.api.tileTemplate, dark: dark, revision: app.mapRevision, initial: app.location.position,
+                key: ValueKey(app.api.base), handle: app.map, tiles: app.api.tileTemplate, mapStyle: style, markerShape: MarkerShape.values.asNameMap()[app.settings.markerShape] ?? MarkerShape.pin, revision: app.mapRevision, initial: app.location.position,
                 onTap: (h, at) => _onTap(app, h, at), onLongPress: (at) => _onLongPress(app, at), onIdle: app.onMapIdle,
                 onGesture: () {
                   final p = app.panel;

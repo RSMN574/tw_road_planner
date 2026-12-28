@@ -620,7 +620,7 @@ app.use('/map', busPlanner());      // 放在 cors／rate limit／express.json()
 | 計算 | 背景執行緒（預設 1 個），不卡原伺服器的其他請求 |
 | 靜態檔 | 有 `dist/` 就用打包版；沒有就直接提供原始碼（ES Modules） |
 | 限流與壓縮 | 自己的限流與 br／gzip；不吃原伺服器的限流額度，回應不會被原伺服器的 compression 再壓一次 |
-| 資料同步 | v1.23 起掛載模式也會每 7 天同步停車場、充電站與觀光資料（`BUS_PLANNER_PLACES_SYNC=0` 或 `busPlanner({ placesSync: false })` 關閉）；即時路況與大眾運輸同步依原本設定 |
+| 資料同步 | v1.23 起掛載模式也會每 7 天同步停車場、充電站與觀光資料（`BUS_PLANNER_PLACES_SYNC=0` 或 `busPlanner({ placesSync: false })` 關閉）；v1.26 起即時路況也每 5 分鐘自動更新（`BUS_PLANNER_TRAFFIC_POLL_MIN=0` 或 `busPlanner({ trafficPoll: false })` 關閉）；大眾運輸要設 `BUS_PLANNER_TRANSIT_SYNC_HOURS` |
 
 ### 19.3 部署檔（`.cache/release/`，不進版本控制）
 - `bus-planner-v<版本>-server2.zip`：程式（含 `dist/`、SDK、伺服器、工具、`test/server2-mount.mjs`），**不含 `.env`、`token.txt`**。

@@ -33,6 +33,7 @@ class TaiwantongMap extends StatefulWidget {
     this.myLocationButtonEnabled = true,
     this.trafficEnabled = false,
     this.darkMode = false,
+    this.mapStyle = TaiwantongMapStyle.auto,
     this.markers = const <Marker>{},
     this.polylines = const <Polyline>{},
     this.polygons = const <Polygon>{},
@@ -42,6 +43,7 @@ class TaiwantongMap extends StatefulWidget {
     this.onCameraIdle,
     this.onTap,
     this.onLongPress,
+    this.onRouteSelected,
   });
 
   /// 台灣通伺服器網址，例如 https://maps.example.com 或掛在 server_2 底下的 https://example.com/bus-planner
@@ -57,6 +59,9 @@ class TaiwantongMap extends StatefulWidget {
   final bool myLocationEnabled, myLocationButtonEnabled;
   final bool trafficEnabled;
   final bool darkMode;
+
+  /// 地圖樣式；auto 依 [darkMode] 用標準或深色。
+  final TaiwantongMapStyle mapStyle;
   final Set<Marker> markers;
   final Set<Polyline> polylines;
   final Set<Polygon> polygons;
@@ -66,6 +71,9 @@ class TaiwantongMap extends StatefulWidget {
   final VoidCallback? onCameraIdle;
   final ArgumentCallback<LatLng>? onTap;
   final ArgumentCallback<LatLng>? onLongPress;
+
+  /// controller.showRoute 畫出的方案換了（使用者點灰色的替代路線）；參數是方案索引。
+  final ArgumentCallback<int>? onRouteSelected;
 
   @override
   State<TaiwantongMap> createState() => _TaiwantongMapState();
@@ -80,6 +88,7 @@ void dispatchMapEvent(TaiwantongMap w, String event, Map<String, Object?> d) {
     case 'cameraMoveStarted': w.onCameraMoveStarted?.call();
     case 'cameraMove': final c = CameraPosition.fromJson(d['position']); if (c != null) w.onCameraMove?.call(c);
     case 'cameraIdle': w.onCameraIdle?.call();
+    case 'routeSelected': final i = d['index']; if (i is num) w.onRouteSelected?.call(i.toInt());
     case 'markerTap': marker()?.onTap?.call();
     case 'infoWindowTap': marker()?.infoWindow.onTap?.call();
     case 'markerDragEnd': final p = LatLng.fromJson(d['position']); final m = marker(); if (p != null && m != null) m.onDragEnd?.call(p);
@@ -91,7 +100,7 @@ void dispatchMapEvent(TaiwantongMap w, String event, Map<String, Object?> d) {
 
 /// 地圖頁的初始化參數（純函式，方便測試）。
 Map<String, Object?> initArgs(TaiwantongMap w) => {
-      'target': w.initialCameraPosition.target.toJson(), 'zoom': w.initialCameraPosition.zoom, 'theme': w.darkMode ? 'dark' : 'light',
+      'target': w.initialCameraPosition.target.toJson(), 'zoom': w.initialCameraPosition.zoom, 'theme': w.darkMode ? 'dark' : 'light', 'mapStyle': w.mapStyle.name,
       'zoomControls': w.zoomControlsEnabled, 'gestures': w.scrollGesturesEnabled || w.zoomGesturesEnabled, 'traffic': w.trafficEnabled,
       if (w.minMaxZoomPreference.minZoom != null) 'minZoom': w.minMaxZoomPreference.minZoom, if (w.minMaxZoomPreference.maxZoom != null) 'maxZoom': w.minMaxZoomPreference.maxZoom,
     };
@@ -137,6 +146,7 @@ class _TaiwantongMapState extends State<TaiwantongMap> {
     if (old == null || !setEquals(old.circles, w.circles)) _bridge.notify('setCircles', {'circles': w.circles.map((c) => c.toJson()).toList()});
     if (old != null && old.trafficEnabled != w.trafficEnabled) _bridge.notify('setTrafficEnabled', {'enabled': w.trafficEnabled});
     if (old != null && old.darkMode != w.darkMode) _bridge.notify('setTheme', {'theme': w.darkMode ? 'dark' : 'light'});
+    if (old != null && old.mapStyle != w.mapStyle) _bridge.notify('setMapStyle', {'style': w.mapStyle.name});
   }
 
   @override

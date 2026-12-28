@@ -4,19 +4,55 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'map_palettes.g.dart';
+
+/// 標記外形（與網頁版 js/map-look.js 的 LOOK_SHAPES 相同）。尖端都在圖的正下方。
+enum MarkerShape {
+  pin('水滴'),
+  bubble('圓角方塊'),
+  pushpin('圖釘');
+
+  const MarkerShape(this.label);
+  final String label;
+}
+
+/// 標記類別 → 圖案。類別與顏色在 js/map-markers.js（markerColors）；test 會檢查兩邊的類別一致。
+const markerGlyphs = <String, IconData>{
+  'pin': Icons.circle, 'from': Icons.trip_origin_rounded, 'to': Icons.flag_rounded, 'via': Icons.more_horiz_rounded, 'home': Icons.home_rounded, 'work': Icons.work_rounded, 'star': Icons.star_rounded, 'food': Icons.restaurant_rounded,
+  'cafe': Icons.local_cafe_rounded, 'store': Icons.storefront_rounded, 'cart': Icons.shopping_cart_rounded, 'fuel': Icons.local_gas_station_rounded, 'charge': Icons.bolt_rounded, 'parking': Icons.local_parking_rounded, 'bank': Icons.account_balance_rounded,
+  'health': Icons.local_hospital_rounded, 'pill': Icons.medication_rounded, 'bed': Icons.hotel_rounded, 'camera': Icons.photo_camera_rounded, 'park': Icons.park_rounded, 'school': Icons.school_rounded, 'temple': Icons.temple_buddhist_rounded, 'toilet': Icons.wc_rounded,
+  'bus': Icons.directions_bus_rounded, 'metro': Icons.directions_subway_rounded, 'train': Icons.train_rounded, 'transit': Icons.directions_transit_rounded, 'bike': Icons.pedal_bike_rounded, 'car': Icons.directions_car_rounded, 'moto': Icons.two_wheeler_rounded,
+  'heavy': Icons.sports_motorsports_rounded, 'warn': Icons.warning_rounded,
+};
+
+/// 地點類別 → 地圖上的圖片名稱（大：選取的地點；小：搜尋結果）。
+String placeMarker(String kind, {bool small = false}) => '${small ? 'poi' : 'pin'}-${markerGlyphs.containsKey(kind) ? kind : 'pin'}';
+Color markerColor(String kind) => Color(markerColors[kind] ?? markerColors['pin']!);
+
 abstract final class MapIcons {
   static Map<String, Uint8List>? _cache;
+  static (double, MarkerShape)? _cacheKey;
 
-  static Future<Map<String, Uint8List>> load(double dpr) async => _cache ??= {
-        'pin-to': await _png(40, 50, dpr, (c, s) => _pin(c, s, const Color(0xffd32f2f), Icons.flag_rounded)),
-        'pin-from': await _png(40, 50, dpr, (c, s) => _pin(c, s, const Color(0xff16803c), Icons.trip_origin_rounded)),
-        'pin': await _png(40, 50, dpr, (c, s) => _pin(c, s, const Color(0xffd32f2f), Icons.place_rounded)),
-        'pin-poi': await _png(30, 38, dpr, (c, s) => _pin(c, s, const Color(0xff1558c8), Icons.circle, iconScale: 0.3)),
+  static Future<Map<String, Uint8List>> load(double dpr, MarkerShape shape) async {
+    if (_cacheKey == (dpr, shape) && _cache != null) return _cache!;
+    final m = await _drawAll(dpr, shape);
+    _cacheKey = (dpr, shape);
+    return _cache = m;
+  }
+
+  static const bigSize = Size(44, 56), smallSize = Size(34, 44);
+  static Future<Map<String, Uint8List>> _drawAll(double dpr, MarkerShape shape) async => {
+        for (final k in markerGlyphs.keys) ...{
+          'pin-$k': await _png(bigSize.width, bigSize.height, dpr, (c, s) => drawMarker(c, s, k, shape)),
+          'poi-$k': await _png(smallSize.width, smallSize.height, dpr, (c, s) => drawMarker(c, s, k, shape)),
+        },
+        'st-train': await _png(18, 18, dpr, (c, s) => _bus(c, s, markerColor('train'), Icons.train_rounded)),
+        'st-metro': await _png(18, 18, dpr, (c, s) => _bus(c, s, markerColor('metro'), Icons.directions_subway_rounded)),
         'me': await _png(24, 24, dpr, (c, s) => _dot(c, s)),
         'me-heading': await _png(64, 64, dpr, (c, s) => _beam(c, s)),
         'car': await _png(48, 48, dpr, (c, s) => drawVehicle(c, s)),
-        'bus': await _png(34, 34, dpr, (c, s) => _bus(c, s, const Color(0xff16803c))),
-        'bus-old': await _png(34, 34, dpr, (c, s) => _bus(c, s, const Color(0xff6b7280))),
+        'bus': await _png(34, 34, dpr, (c, s) => _bus(c, s, markerColor('bus'), Icons.directions_bus_rounded)),
+        'bus-old': await _png(34, 34, dpr, (c, s) => _bus(c, s, const Color(0xff6b7280), Icons.directions_bus_rounded)),
         'oneway': await _png(14, 14, dpr, (c, s) => _arrow(c, s)),
       };
 
@@ -33,19 +69,32 @@ abstract final class MapIcons {
     t.paint(c, center - Offset(t.width / 2, t.height / 2));
   }
 
-  /// 圓頭尖底的標記，尖端在圖的正下方。
-  static void _pin(Canvas c, Size s, Color color, IconData i, {double iconScale = 0.5}) {
-    final r = s.width / 2 - 2, o = Offset(s.width / 2, r + 2);
-    final tip = Path()
-      ..moveTo(o.dx - r * 0.72, o.dy + r * 0.66)
-      ..lineTo(o.dx, s.height - 1)
-      ..lineTo(o.dx + r * 0.72, o.dy + r * 0.66)
-      ..close();
-    final path = Path.combine(PathOperation.union, Path()..addOval(Rect.fromCircle(center: o, radius: r)), tip);
+  /// 類別標記，尖端在圖的正下方（留 2 像素給陰影）。
+  static void drawMarker(Canvas c, Size s, String kind, MarkerShape shape) {
+    final w = s.width, tip = Offset(w / 2, s.height - 3), color = markerColor(kind), r = w / 2 - 3, o = Offset(w / 2, r + 3), k = w / 44;
+    c.drawOval(Rect.fromCenter(center: tip, width: w * 0.34, height: w * 0.12), Paint()..color = const Color(0x40000000)..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.2 * k));
+    final Path path;
+    switch (shape) {
+      case MarkerShape.pin:
+        path = Path()
+          ..moveTo(tip.dx, tip.dy)
+          ..cubicTo(tip.dx - r * 0.2, tip.dy - r * 0.45, o.dx - r, o.dy + r * 0.85, o.dx - r, o.dy)
+          ..arcToPoint(Offset(o.dx + r, o.dy), radius: Radius.circular(r))
+          ..cubicTo(o.dx + r, o.dy + r * 0.85, tip.dx + r * 0.2, tip.dy - r * 0.45, tip.dx, tip.dy)
+          ..close();
+      case MarkerShape.bubble:
+        final body = RRect.fromRectAndRadius(Rect.fromCircle(center: o, radius: r), Radius.circular(9 * k));
+        path = Path.combine(PathOperation.union, Path()..addRRect(body), Path()..addPolygon([Offset(o.dx - 7 * k, o.dy + r - 1), tip, Offset(o.dx + 7 * k, o.dy + r - 1)], true));
+      case MarkerShape.pushpin:
+        path = Path()..addOval(Rect.fromCircle(center: o, radius: r));
+        for (final (width, stem) in [(6.0 * k, Colors.white), (3.2 * k, color)]) {
+          c.drawLine(o, tip, Paint()..color = stem..strokeWidth = width..strokeCap = StrokeCap.round);
+        }
+    }
     c
-      ..drawPath(path, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 3)
-      ..drawPath(path, Paint()..color = color);
-    _icon(c, o, s.width * iconScale, i, Colors.white);
+      ..drawPath(path, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4 * k..strokeJoin = StrokeJoin.round)
+      ..drawPath(path, Paint()..shader = ui.Gradient.linear(Offset(0, o.dy - r), Offset(0, tip.dy), [Color.lerp(color, Colors.white, 0.12)!, color]));
+    _icon(c, o, w * (kind == 'pin' ? 0.28 : 0.54), markerGlyphs[kind]!, Colors.white);
   }
 
   static void _dot(Canvas c, Size s) {
@@ -80,12 +129,12 @@ abstract final class MapIcons {
       ..drawPath(p, Paint()..color = const Color(0xff1a6cf0));
   }
 
-  static void _bus(Canvas c, Size s, Color color) {
+  static void _bus(Canvas c, Size s, Color color, IconData icon) {
     final o = s.center(Offset.zero);
     c
       ..drawCircle(o, s.width / 2 - 1, Paint()..color = Colors.white)
-      ..drawCircle(o, s.width / 2 - 3, Paint()..color = color);
-    _icon(c, o, s.width * 0.6, Icons.directions_bus_rounded, Colors.white);
+      ..drawCircle(o, s.width / 2 - s.width * 0.08, Paint()..color = color);
+    _icon(c, o, s.width * 0.6, icon, Colors.white);
   }
 
   static void _arrow(Canvas c, Size s) {

@@ -1,4 +1,5 @@
 // render-core.js
+import { lookMarker } from './map-look.js';
 import { Hooks, State } from './state.js';
 import { svg } from './dom.js';
 import { isGeo } from './geo.js';
@@ -80,13 +81,11 @@ export function shiftScene() {
 export function drawMarkers() {
   if (!State.base) return;
   const NS = 'http://www.w3.org/2000/svg';
-  for (const [p, color] of [[State.fromPoint, '#3b82f6'], [State.toPoint, '#ef4444']]) {
+  for (const [p, preset] of [[State.fromPoint, 'from'], [State.toPoint, 'to']]) {
     if (!p) continue;
-    const [x, y] = worldToScreen(p.lon, p.lat);
-    const c = document.createElementNS(NS, 'circle');
-    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', '6');
-    c.setAttribute('fill', color); c.setAttribute('stroke', 'white'); c.setAttribute('stroke-width', '2');
-    svg.appendChild(c);
+    const [x, y] = worldToScreen(p.lon, p.lat), g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'mk mk-' + preset); g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})${State.cam && State.cam.rot ? ` rotate(${State.cam.rot.toFixed(1)})` : ''}`); g.innerHTML = lookMarker(preset).svg;
+    svg.appendChild(g);
   }
 }
 

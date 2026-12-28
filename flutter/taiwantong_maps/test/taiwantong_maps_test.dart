@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,47 @@ void main() {
     test('google_maps_compat：GoogleMap、GoogleMapController 是別名', () {
       expect(GoogleMap, TaiwantongMap);
       expect(GoogleMapController, TaiwantongMapController);
+    });
+  });
+
+  group('樣式、圖標與規劃', () {
+    test('內建圖標：類別、外形、顏色；沒設定的欄位不送', () {
+      expect(BitmapDescriptor.preset(MarkerPreset.food).toJson(), {'preset': 'food', 'shape': 'pin'});
+      expect(BitmapDescriptor.preset(MarkerPreset.metro, shape: MarkerShape.bubble, color: const Color(0xFFE3002C), label: '紅', selected: true, scale: 1.5).toJson(),
+          {'preset': 'metro', 'shape': 'bubble', 'color': '#E3002C', 'label': '紅', 'selected': true, 'scale': 1.5});
+    });
+    test('類別、外形、樣式的名稱和 JavaScript SDK 相同', () {
+      final js = File('../../sdk/v1/maps.js').readAsStringSync();
+      for (final n in [...MarkerPreset.values.map((e) => e.name), ...MarkerShape.values.map((e) => e.name), ...TaiwantongMapStyle.values.where((e) => e != TaiwantongMapStyle.auto).map((e) => e.name)]) {
+        expect(js, matches(RegExp('\\b$n: ')), reason: n);
+      }
+    });
+    test('initArgs 帶樣式；重機有自己的代碼；點替代路線會通知', () {
+      int? picked;
+      final w = TaiwantongMap(serverUrl: 'http://x', initialCameraPosition: const CameraPosition(target: LatLng(25, 121)), mapStyle: TaiwantongMapStyle.retro, onRouteSelected: (i) => picked = i);
+      expect(initArgs(w)['mapStyle'], 'retro');
+      dispatchMapEvent(w, 'routeSelected', {'index': 2});
+      expect(picked, 2);
+      expect(TravelMode.heavyMotorcycle.json, 'HEAVY_MOTORCYCLE');
+    });
+    test('plan：送出的參數與解析（含失敗的方式、分段）', () async {
+      late MapBridge b;
+      Map<String, dynamic>? sent;
+      b = MapBridge(runJs: (js) async {
+        sent = decodeJs(js);
+        scheduleMicrotask(() => b.handleMessage(jsonEncode({'event': 'response', 'id': sent!['id'], 'result': [
+              {'travelMode': 'TRANSIT', 'name': '大眾運輸', 'status': 'OK', 'message': '', 'best': 0, 'routes': [{'points': [], 'distanceM': 20000, 'durationS': 3000, 'summary': '淡水信義線', 'departAt': '2026-12-28T10:00:00+08:00', 'steps': [{'instructions': '搭乘', 'travelMode': 'TRANSIT', 'line': '淡水信義線', 'color': '#E3002C'}]}]},
+              {'travelMode': 'WALKING', 'name': '步行', 'status': 'ZERO_RESULTS', 'message': '找不到路線', 'best': null, 'routes': []},
+            ]})));
+      }, onEvent: (e, d) {});
+      b.handleMessage('{"event":"ready"}');
+      final r = await TaiwantongMapController.internal(b, 0).plan(origin: const LatLng(25.04, 121.51), destination: const LatLng(25.175, 121.45), modes: [TravelMode.transit, TravelMode.walking], bike: false);
+      expect(sent!['method'], 'plan');
+      expect(sent!['args']['modes'], ['TRANSIT', 'WALKING']);
+      expect(r.first.best!.durationSeconds, 3000);
+      expect(r.first.best!.departAt, DateTime.utc(2026, 12, 28, 2));
+      expect(r.first.best!.steps.single.line, '淡水信義線');
+      expect([r.last.ok, r.last.best, r.last.message], [false, null, '找不到路線']);
     });
   });
 

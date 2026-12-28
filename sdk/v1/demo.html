@@ -4,25 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>台灣通地圖 SDK 範例</title>
-<style>html,body{margin:0;height:100%;font:14px sans-serif}#map{position:absolute;inset:0 0 0 0}#bar{position:absolute;z-index:5;left:10px;top:10px;background:#fff;padding:8px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.3)}#bar button{margin:2px}</style>
+<style>
+html,body{margin:0;height:100%;font:14px/1.5 system-ui,sans-serif;color:#1f2937}
+body{display:grid;grid-template-columns:320px 1fr}
+#map{min-width:0;height:100%}
+#side{overflow:auto;padding:16px;border-right:1px solid #dde2e8;background:#fff}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:20px 0 8px}
+button{font:inherit;min-height:36px;padding:4px 10px;border:1px solid #b8c1cd;border-radius:8px;background:#fff;color:inherit;cursor:pointer}
+button:hover{background:#f1f4f8}button[aria-pressed=true]{border-color:#1a5fb4;box-shadow:inset 0 0 0 1px #1a5fb4;font-weight:600}button:focus-visible{outline:2px solid #1a5fb4;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+#styles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#styles button{padding:4px;font-size:12px}#styles svg{display:block;width:100%;height:34px;border-radius:5px;margin-bottom:2px}
+#plans button{display:flex;width:100%;justify-content:space-between;gap:8px;margin-bottom:6px;text-align:left}#plans small{color:#5b6472}
+@media(max-width:720px){body{grid-template-columns:1fr;grid-template-rows:55vh auto}#map{order:-1}#side{border:0}}
+</style>
 </head>
 <body>
+<div id="side">
+<h1>台灣通地圖 SDK</h1><div id="out" role="status">點地圖可以看座標</div>
+<h2>地圖樣式</h2><div id="styles"></div>
+<h2>標記外形</h2><div class="row" id="shapes"></div>
+<h2>路線規劃：台北車站 → 淡江大學</h2><div class="row"><button id="plan">比較各種交通方式</button><button id="traffic" aria-pressed="false">即時路況</button></div><div id="plans" style="margin-top:8px"></div>
+</div>
 <div id="map"></div>
-<div id="bar"><button id="route">台北車站 → 台北 101（開車）</button><button id="mrt">大眾運輸</button><button id="traffic">即時路況</button><span id="out"></span></div>
 <script src="maps.js"></script>
 <script>
 // 與 Google Maps JavaScript API 相同的寫法：把 google.maps 換成 taiwantong.maps
-const map = new taiwantong.maps.Map(document.getElementById('map'), { center: { lat: 25.0418, lng: 121.5413 }, zoom: 14 });
-const station = new taiwantong.maps.Marker({ position: { lat: 25.0478, lng: 121.5170 }, map, title: '台北車站', label: 'A' });
-const info = new taiwantong.maps.InfoWindow({ content: '<b>台北車站</b><br>台鐵、高鐵、捷運' });
-station.addListener('click', () => info.open({ anchor: station, map }));
-new taiwantong.maps.Circle({ center: { lat: 25.0336, lng: 121.5646 }, radius: 300, map, fillColor: '#EA4335', strokeColor: '#EA4335' });
-new taiwantong.maps.Polygon({ paths: [{ lat: 25.0362, lng: 121.5181 }, { lat: 25.0362, lng: 121.5222 }, { lat: 25.0331, lng: 121.5222 }, { lat: 25.0331, lng: 121.5181 }], map, fillColor: '#34A853', strokeColor: '#34A853' });
-map.addListener('click', e => { document.getElementById('out').textContent = ` 點了 ${e.latLng.toUrlValue(5)}`; });
-const ds = new taiwantong.maps.DirectionsService(), dr = new taiwantong.maps.DirectionsRenderer({ map });
-document.getElementById('route').onclick = async () => { const r = await ds.route({ origin: { lat: 25.0478, lng: 121.5170 }, destination: '台北101', travelMode: taiwantong.maps.TravelMode.DRIVING }); dr.setDirections(r); const leg = r.routes[0].legs[0]; document.getElementById('out').textContent = ` ${leg.distance.text}、${leg.duration.text}`; };
-document.getElementById('mrt').onclick = async () => { const r = await ds.route({ origin: { lat: 25.0478, lng: 121.5170 }, destination: { lat: 25.0336, lng: 121.5646 }, travelMode: 'TRANSIT' }); dr.setDirections(r); document.getElementById('out').textContent = ` ${r.routes[0].summary}、${r.routes[0].legs[0].duration.text}`; };
-let tl = null; document.getElementById('traffic').onclick = () => { if (tl) { tl.setMap(null); tl = null; } else { tl = new taiwantong.maps.TrafficLayer(); tl.setMap(map); } };
+const M = taiwantong.maps, $ = id => document.getElementById(id), say = t => { $('out').textContent = t; };
+const press = (box, b) => { for (const x of box.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); };
+const map = new M.Map($('map'), { center: { lat: 25.0445, lng: 121.5265 }, zoom: 15, mapStyle: new URLSearchParams(location.search).get('style') || 'standard' });
+map.addListener('click', e => say(`座標 ${e.latLng.toUrlValue(5)}`));
+
+// ---- 樣式：taiwantong.maps.mapStyles 列出全部
+for (const s of M.mapStyles) {
+  const b = document.createElement('button'), c = s.swatch; b.type = 'button';
+  b.innerHTML = `<svg viewBox="0 0 64 34" preserveAspectRatio="none" aria-hidden="true"><rect width="64" height="34" fill="${c.land}"/><path d="M0 0h20L8 34H0z" fill="${c.water}"/><path d="M44 0h20v14H40z" fill="${c.green}"/><path d="M16 34 58 0" stroke="${c.casing}" stroke-width="7"/><path d="M16 34 58 0" stroke="${c.road}" stroke-width="5"/></svg>${s.label}`;
+  b.setAttribute('aria-pressed', String(map.getMapStyle() === s.name)); b.onclick = () => { map.setMapStyle(s.name); press($('styles'), b); }; $('styles').append(b);
+}
+// ---- 標記：preset 決定顏色與圖案，shape 決定外形
+const spots = M.markerPresets.filter(p => !['pin', 'from', 'to', 'via'].includes(p.name)).map((p, i) => new M.Marker({ position: { lat: 25.0505 - Math.floor(i / 6) * 0.0028, lng: 121.5165 + (i % 6) * 0.004 }, map, preset: p.name, title: p.label }));
+const info = new M.InfoWindow();
+for (const k of spots) k.addListener('click', () => { spots.forEach(x => x.setSelected(x === k)); info.setContent(`<b>${k.getTitle()}</b>`); info.open({ anchor: k, map }); });
+for (const s of M.markerShapes) { const b = document.createElement('button'); b.type = 'button'; b.textContent = s.label; b.setAttribute('aria-pressed', String(s.name === 'pin')); b.onclick = () => { spots.forEach(k => k.setShape(s.name)); press($('shapes'), b); }; $('shapes').append(b); }
+// ---- 規劃：PlannerService 一次比較，DirectionsRenderer 畫出來
+const dr = new M.DirectionsRenderer({ showAlternatives: true });
+$('plan').onclick = async () => {
+  $('plans').textContent = '規劃中…'; $('plan').disabled = true;
+  try {
+    const r = await new M.PlannerService().plan({ origin: { lat: 25.0478, lng: 121.517 }, destination: { lat: 25.175008, lng: 121.449086 }, modes: ['DRIVING', 'TWO_WHEELER', 'HEAVY_MOTORCYCLE', 'TRANSIT', 'BICYCLING'] });
+    $('plans').textContent = '';
+    for (const p of r.plans) { const b = document.createElement('button'); b.type = 'button'; b.disabled = !p.best; const l = document.createElement('span'), t = document.createElement('b'), d = document.createElement('small'); t.textContent = p.name; d.textContent = p.best ? p.best.summary : p.message; l.append(t, document.createElement('br'), d); const m = document.createElement('span'); m.style.whiteSpace = 'nowrap'; m.textContent = p.best ? p.best.duration.text : '—'; b.append(l, m);
+      b.onclick = () => { spots.forEach(k => k.setVisible(false)); info.close(); dr.setOptions({ routeIndex: p.best.routeIndex }); dr.setMap(map); dr.setDirections(p.result); press($('plans'), b); }; $('plans').append(b); }
+  } catch (e) { $('plans').textContent = '規劃失敗：' + e.message; } finally { $('plan').disabled = false; }
+};
+let tl = null; $('traffic').onclick = () => { if (tl) { tl.setMap(null); tl = null; } else { tl = new M.TrafficLayer(); tl.setMap(map); } $('traffic').setAttribute('aria-pressed', String(!!tl)); };
 </script>
 </body>
 </html>

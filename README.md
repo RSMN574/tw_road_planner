@@ -696,3 +696,17 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - **高雄**：TDX 沒有高雄公車的固定班表，當日班表的日期也可能停在以前 → 借用最接近的同類型日子（平日／假日）並註明日期。高雄輕軌沒有班距資料 → 假設 10～20 分一班並註明。
 - 參數：`GET /api/v1/transit/plan` 加 `bike=0`（不用 YouBike）；方案多了 `bikeLegs`、`bikeM`，路段多了 `BIKE_RIDE`。
 - 測試：`test/bike.mjs`。
+
+## 地圖樣式、圖標與 SDK 規劃 API
+
+- **地圖樣式 8 種**：標準、簡約、戶外、鮮明、復古、深色、午夜藍、高對比。網頁在選單、App 在「設定 → 地圖樣式」選；「跟隨外觀」依深淺色自動換。
+- **標記**：依類別有自己的顏色與圖案；網頁和 App 可選三種外形（水滴、圓角方塊、圖釘），SDK 有八種。
+- **顏色只在一個地方改**：`js/map-styles.js`、`js/map-markers.js`。改完執行 `npm run map:styles`，會更新 SDK（`sdk/v1/maps.js`）與 App（`map_palettes.g.dart`）；沒有同步時測試會失敗。
+- **SDK**（v1.1.0）：`PlannerService` 一次比較多種交通方式、大型重機、大眾運輸選項（YouBike、步行距離、轉乘次數）、分段上色的路線、可點選的替代路線。說明：[docs/MAP_SDK.md](docs/MAP_SDK.md)。
+- 測試：`test/map-styles.mjs`。
+
+## 即時路況：掛在 server_2 時也自動更新
+
+- 原本只有獨立執行 `server.mjs` 才會定時更新；掛載模式現在也每 5 分鐘向 TDX 更新一次（13 次呼叫），用 server_2 的 `token.txt`。設定：`BUS_PLANNER_TRAFFIC_POLL_MIN`（分鐘，0＝關閉）。
+- 檔案剛更新過就跳過（重新啟動、多個程序或原本的排程不會重複呼叫）；TDX 全部失敗時保留上一份，不會用空資料蓋掉；單一機關失敗時沿用它上次的路段資料。
+- 測試：`test/traffic-flow.mjs` ⑧。
