@@ -20,6 +20,7 @@ import { buildSections, matchSections, levelTables, liveBySection, flowOverlay, 
 import { readGz, STATIC_FILE, LIVE_FILE } from './traffic/flow-sync.mjs';
 import { rankRoads, roadPoints, ROAD_MAX } from './lookup/roads.mjs';
 import { createLanes } from './osm/lanes.mjs';
+import { arrivalSide, createSigns, trimSteps } from './osm/signs.mjs';
 import { createSpeedLimits } from './osm/speed-limit.mjs';
 import { readBasemap, indexBasemap, basemapTile } from './osm/basemap.mjs';
 import { encodeMvt } from './osm/mvt.mjs';
@@ -78,6 +79,13 @@ function laneGuide() {
   const s = lnFile && existsSync(lnFile) ? statSync(lnFile).mtimeMs + ':' + statSync(lnFile).size : '-'; if (LN && s === lnSig) return LN;
   let extra = null; if (s !== '-') try { extra = JSON.parse(readFileSync(lnFile, 'utf8')); } catch { /* 寫到一半：先不用 */ }
   LN = createLanes({ router: R, extra }); lnSig = s; return LN;
+}
+// ---------- 出口與方向路標（v1.28；osm/signs.mjs）：沒有 signs-extra.json 時沒有路標 ----------
+let SG = null, sgFile = null, sgSig = '';
+function signGuide() {
+  const s = sgFile && existsSync(sgFile) ? statSync(sgFile).mtimeMs + ':' + statSync(sgFile).size : '-'; if (SG && s === sgSig) return SG;
+  let extra = null; if (s !== '-') try { extra = JSON.parse(readFileSync(sgFile, 'utf8')); } catch { /* 寫到一半：先不用 */ }
+  SG = createSigns({ router: R, extra }); sgSig = s; return SG;
 }
 // 這次規劃要用的即時路況加權（只用在出發時間 30 分鐘內、資料 20 分鐘內的路段）
 function flowFor(key, at) {
@@ -144,7 +152,7 @@ export function loadOsm(cfg) {
   if (existsSync(f.alt)) { try { const h = readAltHead(f.alt).head; if (!h.meta || !h.meta.graphCreated || h.meta.graphCreated === G.head.created) { alt = altLoader(f.alt); altInfo = Object.keys(h.profiles); } } catch { alt = null; } }
   R = new OsmRouter(G, { alt });
   const man = existsSync(f.manifest) ? JSON.parse(readFileSync(f.manifest, 'utf8')) : {};
-  sig = fileSig(f); B = null; P = null; SL = null; LN = null; slFile = path.join(path.dirname(f.graph), 'speed-extra.json'); lnFile = path.join(path.dirname(f.graph), 'lanes-extra.json'); pFile = existsSync(f.poi) ? f.poi : null;   // 店家地點：預熱時載入（沒預熱就第一次查詢時；約 2 秒、堆積約 115 MB）
+  sig = fileSig(f); B = null; P = null; SL = null; LN = null; SG = null; sgFile = path.join(path.dirname(f.graph), 'signs-extra.json'); slFile = path.join(path.dirname(f.graph), 'speed-extra.json'); lnFile = path.join(path.dirname(f.graph), 'lanes-extra.json'); pFile = existsSync(f.poi) ? f.poi : null;   // 店家地點：預熱時載入（沒預熱就第一次查詢時；約 2 秒、堆積約 115 MB）
   bFile = existsSync(f.buildings) ? f.buildings : null; BM = null; bmFile = existsSync(path.join(path.dirname(f.graph), 'osm-basemap.twbm')) ? path.join(path.dirname(f.graph), 'osm-basemap.twbm') : null;   // v1.22 底圖資訊：第一次用到時才載入（約 30 MB）   // 建築檔第一次用到時才載入（約 70 MB）
   const bRep = bFile && existsSync(path.join(path.dirname(f.graph), 'buildings-report.json')) ? JSON.parse(readFileSync(path.join(path.dirname(f.graph), 'buildings-report.json'), 'utf8')) : null;
   info = { loaded: true, dir: path.relative(cfg.dataDir, path.dirname(f.graph)).split(path.sep).join('/'), vertices: G.V.n, edges: G.E.n, ways: G.W.n, dataTimestamp: f.current.dataTimestamp || G.header?.replication?.timestamp || null,
@@ -211,11 +219,11 @@ export function osmRoute(q) {
     const r = via.length ? routeVia(pts, { profile: key, metric: kind === 'shortest' ? 'distance' : 'time', heading, at, overlay }) : R.route({ from, to, profile: key, metric: kind === 'shortest' ? 'distance' : 'time', heading, at, overlay });
     if (r.error) { if (kind === 'fastest') throw new ApiError(r.error === 'NO_NEARBY_ROAD' ? 422 : 404, r.error, r.message, r.snap ? { snap: r.snap } : undefined); continue; }
     if (kind === 'shortest' && out[0] && out[0]._arcs === r.arcs.join(',')) { out[0].alsoShortest = true; continue; }   // 最短＝最快：只回一條
-    const lanes = bool(q.steps, true) && bool(q.lanes, true) ? laneGuide().forRoute(r, key) : [];   // lanes=0：不附車道
+    const lanes = bool(q.steps, true) && bool(q.lanes, true) ? laneGuide().forRoute(r, key) : [], signs = bool(q.steps, true) ? signGuide().forRoute(r) : [], hw = bool(q.steps, true) ? signGuide().highway(r) : [], side = arrivalSide(r.coords, to);   // lanes=0：不附車道
     out.push({ key: kind, label: LABEL[kind], ok: true, distanceM: r.distanceM, durationS: r.durationS, driveS: r.driveS, delayS: r.delayS, estimate: ESTIMATE,
       geometry: r.coords.map(([lo, la]) => [r6(lo), r6(la)]), roads: r.roads, ways: r.ways.map(w => ({ name: w.name, ref: w.ref, highway: w.highway, m: w.m, limitKmh: w.limitKmh, limitSrc: w.limitSrc })),
-      steps: bool(q.steps, true) ? r.steps.map((s, i) => ({ ...s, at: s.at ? [r6(s.at[0]), r6(s.at[1])] : undefined, ...(lanes[i] ? { lanes: lanes[i] } : {}) })) : undefined,
-      timing: r.timing, legs: r.legs, flow: flowOfRoute(r), speedLimits: speedLimits().forRoute(r, mode, at ?? departMs(q.depart)), signals: r.signals, ferries: r.ferries, warnings: r.warnings, snap: r.snap, conditionalRestrictionsIgnored: r.conditionalRestrictionsIgnored, conditionalRestrictions: r.conditionalRestrictions, events: r.events && r.events.length ? r.events : undefined, _arcs: r.arcs.join(',') });
+      steps: bool(q.steps, true) ? trimSteps(r.steps.map((s, i) => ({ ...s, at: s.at ? [r6(s.at[0]), r6(s.at[1])] : undefined, ...(signs[i] || {}), ...(lanes[i] ? { lanes: lanes[i] } : {}), ...(s.type === 'arrive' && side ? { side } : {}) }))) : undefined,
+      highway: hw.length ? hw : undefined, timing: r.timing, legs: r.legs, flow: flowOfRoute(r), speedLimits: speedLimits().forRoute(r, mode, at ?? departMs(q.depart)), signals: r.signals, ferries: r.ferries, warnings: r.warnings, snap: r.snap, conditionalRestrictionsIgnored: r.conditionalRestrictionsIgnored, conditionalRestrictions: r.conditionalRestrictions, events: r.events && r.events.length ? r.events : undefined, _arcs: r.arcs.join(',') });
   }
   for (const o of out) delete o._arcs;
   const notes = []; if (kinds.length === 1 && bool(alt, true)) notes.push(`直線距離 ${Math.round(crowKm)} km：長距離只提供最快路線（最短距離路線通常繞山路、小路）`);

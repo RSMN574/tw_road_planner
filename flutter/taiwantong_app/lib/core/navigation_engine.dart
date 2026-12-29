@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'eta.dart';
 import 'geo.dart';
 import 'gps_filter.dart';
+import 'highway.dart';
 import 'nav_route.dart';
 import 'route_track.dart';
 
@@ -72,7 +73,13 @@ class NavigationEngine {
   double _s = 0, _vObs = 0, _lastReroute = double.negativeInfinity;
   double? _lastT, _stopSince, _smT;
   int _nextIdx = 0;
+
+  /// 還沒走到的步驟（第一個＝下一步）。
+  Iterable<StepProgress> get upcoming => steps.skip(_nextIdx);
   String _firstRoad = '';
+
+  /// 前方的出口與服務區；不在國道或快速公路上、偏離路線時是空的。
+  List<HighwayAhead> get highway => route.highway.isEmpty || _status != NavStatus.navigating || (state.offsetM ?? 0) > 25 ? const [] : highwayAhead(route.highway, (i) => _model.distAt(track.cum[math.min(i, track.n - 1)]), _model.distAt(_s));
   ({double t0, int n, double x, double y})? _off;
   ({int n, double s, double t})? _pendF;
   ({int n, double s})? _pendB;

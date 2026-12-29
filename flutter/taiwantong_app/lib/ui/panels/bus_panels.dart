@@ -6,6 +6,7 @@ import '../../state/panels.dart';
 import '../../theme/app_theme.dart';
 import '../format.dart';
 import '../widgets/common.dart';
+import '../widgets/tw_icon.dart';
 
 const tdxCredit = '資料來源：交通部 TDX 運輸資料流通服務';
 
@@ -19,13 +20,13 @@ class StopView extends StatelessWidget {
     return PanelSheet(
       panel: panel, initial: 0.5,
       header: PanelTitle(title: panel.name, back: app.canGoBack, subtitle: Text(v == null ? '公車站牌' : '公車站牌・${routes.length} 條路線・${fmtClock(v.fetchedAt)} 更新')),
-      footer: FilledButton.icon(onPressed: () => app.push(PlanPanel(app, to: Place(name: panel.name, at: panel.at, kind: '公車站牌', icon: 'transit'))), icon: const Icon(Icons.directions), label: const Text('規劃路線到這裡')),
+      footer: FilledButton.icon(onPressed: () => app.push(PlanPanel(app, to: Place(name: panel.name, at: panel.at, kind: '公車站牌', icon: 'transit'))), icon: const TwIcon('route'), label: const Text('規劃路線到這裡')),
       children: [
         if (panel.refreshError != null && v != null) _Notice('更新失敗：${panel.refreshError}。顯示的是 ${fmtClock(v.fetchedAt)} 的資料'),
         if (v != null && !v.realtime) const _Notice('目前沒有即時資料，只顯示時刻表'),
         if (b.isLoading) const LoadingView('正在取得到站時間…'),
         if (b.error != null) MessageView.error(b.error!, onRetry: panel.load),
-        if (v != null && routes.isEmpty) const MessageView(icon: Icons.directions_bus, text: '這個站牌沒有路線資料'),
+        if (v != null && routes.isEmpty) const MessageView(icon: 'bus', text: '這個站牌沒有路線資料'),
         for (final r in routes) _RouteTile(r, onTap: () => app.push(BusRoutePanel(app, pattern: r.pattern, name: r.name, destination: r.destination, fromStopUid: panel.uid))),
         if (v != null) Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: Text(tdxCredit, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant))),
       ],
@@ -39,7 +40,7 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.info_outline, size: 18, color: AppColors.of(context).estimate), const SizedBox(width: 8), Expanded(child: Text(text))]),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [TwIcon('info', size: 18, color: AppColors.of(context).estimate), const SizedBox(width: 8), Expanded(child: Text(text))]),
       );
 }
 
@@ -81,7 +82,7 @@ class _RouteTile extends StatelessWidget {
           const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(main, style: big?.copyWith(color: color)),
-            if (src.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Tag(src, color: color, icon: live ? Icons.sensors : null)),
+            if (src.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Tag(src, color: color, icon: live ? 'live' : null)),
           ]),
         ]),
       ),
@@ -104,10 +105,10 @@ class BusRouteView extends StatelessWidget {
         if (r.error != null) MessageView.error(r.error!, onRetry: panel.load),
         if (v != null) ...[
           if (v.note != null) _Notice(v.note!),
-          if (v.buses.isEmpty) MessageView(icon: Icons.directions_bus, text: v.realtime ? '目前沒有行駛中的公車' : '目前沒有即時位置資料'),
+          if (v.buses.isEmpty) MessageView(icon: 'bus', text: v.realtime ? '目前沒有行駛中的公車' : '目前沒有即時位置資料'),
           for (final b in v.buses)
             ListTile(
-              leading: Icon(Icons.directions_bus, color: b.stale ? t.colorScheme.onSurfaceVariant : c.live), title: Text(b.plate),
+              leading: TwIcon('bus', color: b.stale ? t.colorScheme.onSurfaceVariant : c.live), title: Text(b.plate),
               subtitle: Text([if (b.currentStop != null) '在 ${b.currentStop}', if (b.nextStop != null) '下一站 ${b.nextStop}${b.nextEtaS == null ? '' : '（${fmtArrival(b.nextEtaS!)}）'}'].join('・')),
               trailing: Tag(b.stale ? '${(b.ageS / 60).round()} 分前' : '${b.ageS} 秒前', color: b.stale ? c.estimate : c.live), onTap: () => app.map.moveTo(b.at, zoom: 16),
             ),

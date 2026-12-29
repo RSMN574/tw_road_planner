@@ -18,11 +18,11 @@ const mkEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '
 const mkTextW = s => [...String(s)].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e7f ? 13 : 7.6), 0);
 // 外形（未縮放）：d＝輪廓、c＝圖案中心、g＝圖案大小、box＝[左, 上, 右, 下]（含外框）
 const MK_SHAPE = {
-  pin: { d: 'M0 0C-3-6.5-15-15-15-27a15 15 0 1 1 30 0C15-15 3-6.5 0 0z', c: [0, -27], g: 17, box: [-17, -44, 17, 3], hi: 'M-11.5-29a11.5 11.5 0 0 1 9-9.4' },
-  bubble: { d: 'M0 0l-5.5-7H-10a6 6 0 0 1-6-6v-19a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H5.5z', c: [0, -22.5], g: 19, box: [-18, -40, 18, 3], hi: 'M-12.5-29v-2.5a3.2 3.2 0 0 1 3.2-3.2H-4' },
-  pushpin: { d: 'M14-30a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, -30], g: 16, box: [-16, -46, 16, 4], hi: 'M-10.5-31.5a10.6 10.6 0 0 1 8-8.8', stem: true },
-  circle: { d: 'M14 0a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, 0], g: 16, box: [-16, -16, 16, 16], hi: 'M-10.5-1.5a10.6 10.6 0 0 1 8-8.8' },
-  square: { d: 'M-8-14H8a6 6 0 0 1 6 6V8a6 6 0 0 1-6 6H-8a6 6 0 0 1-6-6V-8a6 6 0 0 1 6-6z', c: [0, 0], g: 17, box: [-16, -16, 16, 16], hi: 'M-10.6-5v-2.4a3.2 3.2 0 0 1 3.2-3.2H-3' },
+  pin: { d: 'M0 0C-3-6.5-15-15-15-27a15 15 0 1 1 30 0C15-15 3-6.5 0 0z', c: [0, -27], g: 17, box: [-17, -44, 17, 3] },
+  bubble: { d: 'M0 0l-5.5-7H-10a6 6 0 0 1-6-6v-19a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H5.5z', c: [0, -22.5], g: 19, box: [-18, -40, 18, 3] },
+  pushpin: { d: 'M14-30a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, -30], g: 16, box: [-16, -46, 16, 4], stem: true },
+  circle: { d: 'M14 0a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, 0], g: 16, box: [-16, -16, 16, 16] },
+  square: { d: 'M-8-14H8a6 6 0 0 1 6 6V8a6 6 0 0 1-6 6H-8a6 6 0 0 1-6-6V-8a6 6 0 0 1 6-6z', c: [0, 0], g: 17, box: [-16, -16, 16, 16] },
   flag: { d: 'M0-42H27l-5 9.5 5 9.5H0z', c: [11.5, -32.5], g: 14, box: [-5, -45, 30, 4], pole: true },
   dot: { d: 'M7 0a7 7 0 1 1-14 0a7 7 0 1 1 14 0z', c: [0, 0], g: 0, box: [-10, -10, 10, 10] }
 };
@@ -33,19 +33,16 @@ export function markerSvg(o = {}) {
   let S, h = '';
   if (o.shape === 'pill') { const w = Math.max(30, mkTextW(label || MARKER_PRESETS[preset][1]) + (o.glyph ? 34 : 20)) / 2; S = { d: `M0 0l-5-6.5H${-w + 12}a12 12 0 0 1 0-24H${w - 12}a12 12 0 0 1 0 24H5z`, box: [-w - 2, -33, w + 2, 3], w }; }
   else S = MK_SHAPE[o.shape] || MK_SHAPE.pin;
-  const flat = o.shape === 'circle' || o.shape === 'square' || o.shape === 'dot';
-  if (!flat) h += '<ellipse cx="0" cy="0" rx="6.5" ry="2.4" fill="#000" fill-opacity=".22"/>';
   if (S.stem) h += `<path d="M0 0V-17" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M0 0V-17" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`;
   if (S.pole) h += '<path d="M0 0V-42" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M0 0V-42" stroke="#334155" stroke-width="3" stroke-linecap="round"/>';
   if (o.selected) h += `<path d="${S.d}" fill="none" stroke="${color}" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/>`;
   h += `<path class="mk-body" d="${S.d}" fill="${color}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
-  if (S.hi) h += `<path d="${S.hi}" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="2" stroke-linecap="round"/>`;
   if (o.shape === 'pill') {
     const tx = o.glyph ? 8 : 0; h += `<text x="${tx}" y="-13.8" text-anchor="middle" font-size="13" font-weight="700" fill="${mkEsc(o.labelColor || ink)}">${mkEsc(label || MARKER_PRESETS[preset][1])}</text>`;
     if (o.glyph) h += mkGlyph(o.glyph, -S.w + 14, -18.5, 14, ink);
   } else if (label && S.g) h += `<text x="${S.c[0]}" y="${S.c[1] + (label.length > 2 ? 3.8 : 5)}" text-anchor="middle" font-size="${label.length > 2 ? 11 : 14}" font-weight="700" fill="${mkEsc(o.labelColor || ink)}">${mkEsc(label)}</text>`;
   else if (o.glyph && S.g) h += mkGlyph(o.glyph, S.c[0], S.c[1], S.g, ink);
-  else if (S.g) h += `<circle cx="${S.c[0]}" cy="${S.c[1]}" r="5" fill="${ink}" fill-opacity=".92"/>`;
+  else if (S.g) h += `<circle cx="${S.c[0]}" cy="${S.c[1]}" r="5" fill="${ink}"/>`;
   return { svg: k === 1 ? h : `<g transform="scale(${k.toFixed(3)})">${h}</g>`, box: S.box.map(v => v * k), anchorTop: -S.box[1] * k };
 }
 function mkGlyph(d, cx, cy, size, ink) { const s = size / 24; return `<path d="${mkEsc(d)}" transform="translate(${(cx - size / 2).toFixed(2)} ${(cy - size / 2).toFixed(2)}) scale(${s.toFixed(3)})" fill="none" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`; }

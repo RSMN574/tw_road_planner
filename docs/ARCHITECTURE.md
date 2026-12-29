@@ -178,9 +178,10 @@ flowchart TB
 
 | API（`/api/v1/…`） | 用途 | 在哪裡算 |
 |---|---|---|
-| `osm/route` | 開車、機車、重機、自行車、步行路線；步驟附車道 `lanes` | 計算執行緒 |
+| `osm/route` | 開車、機車、重機、自行車、步行路線；步驟附車道 `lanes`、出口 `exit`、方向 `to`、`merge`、`side` | 計算執行緒 |
 | `osm/mvt`、`osm/tiles`、`osm/base` | App 向量圖磚；網頁與 SDK 的 JSON 圖磚 | 計算執行緒＋磁碟快取 |
-| `osm/search`、`osm/nearest` | 路名搜尋、最近道路 | 計算執行緒；開啟 `LOOKUP_DB=mysql` 時路名搜尋在主執行緒查 MySQL |
+| `osm/search`、`osm/road` | 道路、路口、門牌搜尋；一條路的路口 | 主執行緒讀 `roads.twrix`；沒有這個檔時 `osm/search` 用原本的路名搜尋（計算執行緒或 MySQL） |
+| `osm/nearest` | 最近道路 | 計算執行緒 |
 | `poi/search`、`nearby`、`detail`、`live` | 店家地點；`live` 是停車場與充電站即時資料 | 計算執行緒（或 MySQL）；`live` 向 TDX 取 |
 | `transit/plan` | 公車、捷運、台鐵、高鐵、YouBike 轉乘方案 | 計算執行緒＋YouBike 即時資料 |
 | `transit/stops`、`stop`、`vehicles` | 站牌、到站時間、公車位置 | 站牌靜態資料＋TDX 即時 |
@@ -360,6 +361,8 @@ js/
 server/
 ├─ lookup/
 │  ├─ mysql-lookup.mjs         地點、路名的 MySQL 查詢，不能用就退回記憶體
+│  ├─ road-index.mjs           路名索引檔的格式、讀寫、文字正規化
+│  ├─ road-search.mjs          道路、路口、門牌查詢
 │  └─ roads.mjs                路名排序（MySQL 與記憶體共用）
 ├─ osm/
 │  ├─ access.mjs               五種運具的通行規則
@@ -377,6 +380,7 @@ server/
 │  ├─ poi.mjs                  店家地點：擷取、索引、搜尋排序
 │  ├─ restrictions.mjs         轉向限制
 │  ├─ router.mjs               A* 路線搜尋（以有向邊為狀態）
+│  ├─ signs.mjs                出口編號、往哪裡、匯入、目的地在哪一側
 │  ├─ scc.mjs                  強連通分量
 │  ├─ speed-limit.mjs          路段速限服務
 │  ├─ tags.mjs                 道路標籤正規化
@@ -434,6 +438,7 @@ tools/
 │  ├─ osm-download.mjs         下載台灣 OSM 並驗證
 │  ├─ osm-lanes.mjs            車道標籤 → lanes-extra.json
 │  ├─ osm-poi.mjs              店家 → osm-poi.json.gz
+│  ├─ osm-roads.mjs            路名、路口、門牌 → roads.twrix；出口與方向 → signs-extra.json
 │  ├─ osm-route.mjs            用 OSM 道路圖試算路線
 │  └─ osm-speedlimits.mjs      速限標籤 → speed-extra.json
 ├─ _mysql.mjs               MySQL 連線
@@ -472,6 +477,7 @@ flutter/taiwantong_app/
 │  │  └─ settings.dart            使用者設定與常用地點
 │  ├─ map/
 │  │  ├─ map_handle.dart          地圖操作介面
+│  │  ├─ glyphs.g.dart            圖示路徑（由 js/ui-icons.js 產生）
 │  │  ├─ map_icons.dart           畫標記與車輛圖標
 │  │  ├─ map_palettes.g.dart      樣式與標記顏色（自動產生）
 │  │  ├─ map_style.dart           MapLibre 樣式
@@ -572,6 +578,7 @@ test/
 ├─ places.mjs               停車場與充電站
 ├─ poi.mjs                  店家搜尋
 ├─ server-osm.mjs           OSM API
+├─ roads.mjs                路名搜尋、出口路標
 ├─ server.mjs               伺服器
 ├─ server2-mount.mjs        掛在 server_2（需要 server_2）
 ├─ speed-limit.mjs          速限

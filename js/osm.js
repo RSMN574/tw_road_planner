@@ -42,7 +42,7 @@ export function osmApply() {
     if (!State.base || !State.osm.fitted) osmFitTaiwan();
     const st = document.getElementById('stats'); if (st) st.textContent = `全台 OSM 道路圖（${osmDate(info)}）`;
     const ph = document.getElementById('placeholder'); if (ph && !State.currentRoute) ph.classList.add('hidden');
-    const stt = document.getElementById('status'); if (stt && !State.osm.greeted) { State.osm.greeted = true; stt.className = ''; stt.style.display = 'block'; stt.innerHTML = `✅ 全台 OSM 道路圖（資料時間 ${esc(osmDate(info))}）<br>在地圖上點選起點與終點，或搜尋地點、路名、輸入「緯度,經度」`; }
+    const stt = document.getElementById('status'); if (stt && !State.osm.greeted) { State.osm.greeted = true; stt.className = ''; stt.style.display = 'block'; stt.innerHTML = `全台 OSM 道路圖（資料時間 ${esc(osmDate(info))}）<br>在地圖上點選起點與終點，或搜尋地點、路名、輸入「緯度,經度」`; }
   }
   if (Hooks.syncControls) Hooks.syncControls();
   render();
@@ -75,7 +75,7 @@ export async function osmNameFor(p, infoId) {
     const name = d.name || d.ref || OSM_HW_LABEL[d.highway] || d.highway; p.road = name; p.roadM = d.distanceM;
     const el = document.getElementById(infoId); if (el && (infoId === 'fromInfo' ? State.fromPoint : State.toPoint) === p) el.textContent = `${p.id}（最近道路：${name}，${d.distanceM} m）`;
   } catch (e) {
-    const el = document.getElementById(infoId); if (el && e.code === 'NO_ROAD_NEARBY') el.textContent = `${p.id}（⚠ 300 m 內沒有這種運具可走的道路）`;
+    const el = document.getElementById(infoId); if (el && e.code === 'NO_ROAD_NEARBY') el.textContent = `${p.id}（300 m 內沒有這種運具可走的道路）`;
   }
 }
 
@@ -102,7 +102,7 @@ export function osmRouteObj(sr, color, label) {
   const coords = sr.geometry.map(([lo, la]) => lonLatToWorld(lo, la)), T = sr.timing || {};
   const route = { coords, _ll: sr.geometry, distance: sr.distanceM, _osm: sr, _plain: true, _color: color, _label: label, _segs: null };
   route._man = (sr.steps || []).map(s => ({ index: Math.min(s.index, coords.length - 1), roadName: s.road || '', turnAngle: s.angle || 0, turnType: s.type, dir: s.dir || '', distanceFromPrev: s.distanceFromPrev || 0,
-    wp: s.waypoint || 0, twoStage: s.twoStage || '', lanes: s.lanes || null, spd: s.type === 'arrive' || s.type === 'waypoint' ? '' : s.type === 'ferry' ? '渡輪（不含候船與班次時間）' : osmSpdText(sr, s.index), xy: coords[Math.min(s.index, coords.length - 1)] }));
+    wp: s.waypoint || 0, twoStage: s.twoStage || '', lanes: s.lanes || null, exit: s.exit || null, to: s.to || null, ref: s.ref || null, merge: !!s.merge, side: s.side || '', spd: s.type === 'arrive' || s.type === 'waypoint' ? '' : s.type === 'ferry' ? '渡輪（不含候船與班次時間）' : osmSpdText(sr, s.index), xy: coords[Math.min(s.index, coords.length - 1)] }));
   route._segKey = i => { const w = T.segWay ? sr.ways[T.segWay[i]] : null; return w ? 'osm:' + w.id : null; };   // 本機歷史速度的鍵（OSM way id）
   return route;
 }
@@ -167,8 +167,9 @@ export function osmAnalysisRows(it) {
 // ---------- 路名搜尋 ----------
 export async function osmSearch(q) {
   let near; if (State.base) { const w = svg.clientWidth, h = svg.clientHeight, [x, y] = screenToWorld(w / 2, h / 2), [lo, la] = worldToLonLat(x, y); if (isFinite(lo) && isFinite(la)) near = `${la.toFixed(5)},${lo.toFixed(5)}`; }
-  const d = await osmGet('search', { q, near, limit: 20 }); return d.results;
+  const d = await osmGet('search', { q, near, limit: 20 }); d.results.note = d.note; return d.results;
 }
+export const osmRoad = (name, area, near) => osmGet('road', { name, area, near });   // 一條路的路口與門牌範圍（v1.28）
 export const osmHwLabel = hw => OSM_HW_LABEL[hw] || hw;
 
 // ---------- 道路資訊（點地圖查看）----------
@@ -180,8 +181,8 @@ export async function osmInspect(x, y, box) {                     // x, y：世�
     State.osm.inspect = lonLatToWorld(d.at[1], d.at[0]);
     const rows = [['道路', d.name || '（無路名）'], ['編號', d.ref || '—'], ['類別（OSM）', `${osmHwLabel(d.highway)}（highway=${d.highway}）`], ['速限', d.speedLimit ? (() => { const f = d.speedLimit.forward, b = d.speedLimit.backward, t = L => `${speedLimitText(L)}${L && L.kmh != null ? `・${L.label}` : ''}${L && L.notes && L.notes.length ? '・' + L.notes.join('；') : ''}`; return f.kmh === b.kmh && f.source === b.source ? t(f) : `順向 ${t(f)}；逆向 ${t(b)}`; })() : d.limitSrc === 'tag' ? `${d.limitKmh} km/h（OSM 有標）` : '速限未知'],
       ...Object.entries(d.access).map(([k, v]) => [`通行：${OSM_MODE_LABEL[k] || k}`, OSM_ACCESS[v] || v]), ['距離', `${d.distanceM} m`], ['OSM way', String(d.osmWay)]];
-    box.innerHTML = `<div style="font-size:13px;font-weight:600;margin:14px 0 4px;color:#334155">🛣 道路資訊（OSM）</div><table style="font-size:12px;width:100%;border-collapse:collapse">` +
-      rows.map(([a, b]) => `<tr><td style="color:#64748b;padding:2px 6px 2px 0;white-space:nowrap">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('') + '</table><div style="font-size:11px;color:#94a3b8;margin-top:4px">資料：© OpenStreetMap contributors。未標註的通行權依道路類別推定。</div>';
+    box.innerHTML = `<div style="font-size:13px;font-weight:600;margin:14px 0 4px;color:var(--c-text, #334155)">道路資訊（OSM）</div><table style="font-size:12px;width:100%;border-collapse:collapse">` +
+      rows.map(([a, b]) => `<tr><td style="color:var(--c-text-2, #64748b);padding:2px 6px 2px 0;white-space:nowrap">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('') + '</table><div style="font-size:11px;color:var(--c-text-3, #94a3b8);margin-top:4px">資料：© OpenStreetMap contributors。未標註的通行權依道路類別推定。</div>';
   } catch (e) { State.osm.inspect = null; box.innerHTML = `<div class="rt na">${esc(e.code === 'NO_ROAD_NEARBY' ? '附近 200 m 內沒有這種運具可用的道路' : '查詢失敗：' + e.message)}</div>`; }
   scheduleRender();
 }

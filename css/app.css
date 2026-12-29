@@ -86,7 +86,7 @@
   .rt.na { color: #94a3b8; cursor: default; }
   .rt .sw { display: inline-block; width: 22px; height: 5px; border-radius: 3px; margin: 0 6px 2px 4px; vertical-align: middle; }
   .rt input { vertical-align: middle; }
-  .rt small { color: #64748b; }
+  .rt small { color: var(--c-text-2, #64748b); }
   #steps h3 { font-size: 13px; margin: 14px 0 6px; color: #334155; }
   .step { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; font-size: 12px; border-radius: 4px; cursor: pointer; }
   .step:hover { background: #f1f5f9; }
@@ -160,7 +160,7 @@ html[data-theme="dark"] .row label, html[data-theme="dark"] #steps h3 { color: #
 html[data-theme="dark"] .row input, html[data-theme="dark"] select, html[data-theme="dark"] #avoid { background: #1f2937; color: #e5e7eb; border-color: #374151; }
 html[data-theme="dark"] .rt { border-color: #374151; }
 html[data-theme="dark"] .rt.active { background: #1e293b; border-color: #3b82f6; }
-html[data-theme="dark"] .rt small, html[data-theme="dark"] .hint { color: #94a3b8; }
+html[data-theme="dark"] .hint { color: #94a3b8; }
 html[data-theme="dark"] .search-result { background: #1f2937; } html[data-theme="dark"] .search-result div { border-color: #374151; } html[data-theme="dark"] .search-result div:hover { background: #374151; }
 html[data-theme="dark"] .step:hover { background: #1f2937; } html[data-theme="dark"] .step.sel { background: #422006; }
 html[data-theme="dark"] hr { border-color: #1f2937; } html[data-theme="dark"] #status { background: #052e16; color: #e5e7eb; }
@@ -196,13 +196,13 @@ html[data-theme="dark"] #mapZoom, html[data-theme="dark"] #mapScale { background
 
 /* v1.11 全台大眾運輸方案（transit-plan.js） */
 .tp-modes { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; margin-top: 6px; }
-.tp-modes label { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
+.tp-modes label { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 36px; white-space: nowrap; } body .tp-modes input[type=checkbox] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--c-primary); }
 .tp-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .tp-opt { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: 12px; }
 .tp-opt.sel { border-color: #2563eb; background: #eff6ff; }
 .tp-h { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .tp-tag { font-style: normal; font-size: 10px; background: #1d4ed8; color: #fff; border-radius: 8px; padding: 0 6px; }
-.tp-i { margin: 3px 0; font-size: 14px; } .tp-i small { font-size: 10px; color: #475569; margin-left: 1px; }
+.tp-i { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 6px 0; font-size: 14px; } .tp-i span { display: inline-flex; align-items: center; gap: 3px; } .tp-i small { font-size: 12px; color: #475569; }
 .tp-m { color: #475569; }
 .tp-legs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .tp-leg { display: flex; gap: 6px; padding: 4px 6px; border-left: 4px solid #cbd5e1; background: rgba(148,163,184,.08); border-radius: 4px; }
@@ -269,7 +269,7 @@ body.ds.navigating #dsTop, body.ds.navigating #dsMenu { display: none; }
 .ds-seg button[aria-checked="true"] { background: var(--c-surface-solid); color: var(--c-primary); box-shadow: var(--sh-1); }
 .ds-seg button:hover:not(:disabled) { background: var(--c-surface-solid); }
 .ds-toggle { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); font-size: var(--fs-sm); color: var(--c-text); cursor: pointer; }
-.ds-toggle input { width: 20px; height: 20px; accent-color: var(--c-primary); }
+.ds-toggle input { flex: none; width: 20px; height: 20px; accent-color: var(--c-primary); }
 .ds-menu-item { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); background: transparent; color: var(--c-text); font-weight: 500; text-align: left; padding: 0 var(--sp-2); border-radius: var(--r-sm); }
 .ds-menu-item:hover:not(:disabled) { background: var(--c-surface-2); }
 .ds-muted { color: var(--c-text-2); font-size: var(--fs-xs); line-height: 1.6; margin-top: var(--sp-1); }
@@ -289,7 +289,7 @@ body.ds #mapNorth span { color: var(--c-jam); display: flex; }
 body.ds #mapZoom { background: var(--c-surface); color: var(--c-text-2); border-radius: 8px; font-size: 11px; text-align: center; padding: 2px 0; box-shadow: var(--sh-1); }
 .ds-pop { position: absolute; right: calc(var(--tap) + 8px); top: 0; width: 260px; padding: var(--sp-3) var(--sp-4); background: var(--c-surface-solid); color: var(--c-text); border-radius: var(--r-md); box-shadow: var(--sh-2); }
 .ds-pop-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0; }
-body.ds .ds-pop-row button { width: auto; height: auto; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--c-surface-2); color: var(--c-text); font-size: var(--fs-sm); font-weight: 500; box-shadow: none; }
+body.ds #mapCtl .ds-pop-row button { width: auto; height: auto; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--c-surface-2); color: var(--c-text); font-size: var(--fs-sm); font-weight: 500; box-shadow: none; }
 body.ds #mapScale { left: var(--sp-3); bottom: calc(112px + env(safe-area-inset-bottom)); color: var(--c-text-2); border-color: var(--c-text-2); background: var(--c-surface); }
 body.ds #osmAttr { left: var(--sp-3); right: auto; bottom: calc(96px + env(safe-area-inset-bottom)); background: var(--c-surface); color: var(--c-text-2); }
 body.ds #mapZoomHint { top: calc(80px + env(safe-area-inset-top)); background: var(--c-surface); color: var(--c-text-2); }
@@ -608,3 +608,80 @@ body.ds.lite #navTop, body.ds.lite #navBottom, body.ds.lite #navRecenter, body.d
 body.ds.lite { --lg-bar: #103A7A; --lg-bar-alert: #961816; --lg-card: var(--c-surface-solid); --lg-btn: var(--c-surface-2); --lg-end: #B3261E; --lg-edge: 0 0 0 1px var(--c-border); --lg-edge-bar: 0 0 0 0 transparent; --lg-shadow: 0 1px 2px rgba(0,0,0,.2); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { body.ds { --lg-bar: #103A7A; --lg-bar-alert: #961816; --lg-card: var(--c-surface-solid); --lg-btn: var(--c-surface-2); --lg-end: #B3261E; --lg-blur: none; } body.ds #navBottom { background: var(--c-surface-solid) !important; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { body.ds { --lg-bar: #103A7A; --lg-bar-alert: #961816; --lg-card: var(--c-surface-solid); --lg-btn: var(--c-surface-2); --lg-end: #B3261E; } }
+
+/* ---------- v1.28 路名搜尋、導航路標與步驟、扁平圖示 ---------- */
+[data-ic] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#navPause, #navOrient { align-items: center; justify-content: center; gap: 6px; } #navOrient { display: inline-flex; }
+body.ds #navBottom.show-more #navPause, body.ds #navBottom.show-more #navRepeat, body.ds #navBottom.show-more #navVoiceBtn { display: inline-flex; }
+body.ds #navBottom .btns button { white-space: nowrap; } body.ds #navBottom.show-more .btns button, body.ds #navBottom.show-more .btns #navEnd { flex: 1 0 28%; padding-left: 4px; padding-right: 4px; }
+#navRecenter[data-ic]:not([hidden]) { display: inline-flex; }
+#status .ic { display: inline-block; vertical-align: -3px; margin-right: 6px; }
+.ds-results .rs-box { display: contents; }
+.ds-results .rs-note { color: var(--c-text); font-weight: 500; }
+.rs-approx { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 8px; background: var(--c-surface-2); color: var(--c-text-2); }
+.po-sug .rs-x { width: auto; flex-shrink: 0; min-height: 36px; margin: 0; padding: 0 14px; border-radius: 18px; background: var(--c-primary-tint); color: var(--c-primary); font-size: var(--fs-xs); font-weight: 600; }
+.step-sign { display: inline-block; padding: 1px 8px; border-radius: 6px; background: #0B6B3A; color: #fff; font-size: 12px; font-weight: 600; }
+#navSign, .nav-sign { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; padding: 5px 10px; border-radius: 10px; background: #0B6B3A; color: #fff; font-size: var(--fs-sm); font-weight: 600; width: fit-content; max-width: 100%; box-sizing: border-box; }
+#navSign[hidden] { display: none; }
+.ns-exit { padding: 0 7px; border-radius: 6px; background: #fff; color: #0B6B3A; } #navSign i, .nav-sign i { font-style: normal; padding: 0 7px; border-radius: 6px; border: 1.5px solid currentColor; }
+#navNow { display: inline-flex; align-items: center; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #navNow[hidden], #navStepList[hidden] { display: none; }
+body.ds #navNow { padding: 0 14px; min-height: 36px; border-radius: var(--r-pill); background: var(--lg-card); color: var(--lg-ink); font-weight: 600; font-size: var(--fs-sm); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-edge), var(--lg-shadow); display: block; line-height: 36px; } body.ds #navNow[hidden] { display: none; }
+#navStepList { position: absolute; z-index: 3; left: var(--sp-3); right: var(--sp-3); bottom: calc(190px + env(safe-area-inset-bottom)); max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 22px; background: var(--c-surface-solid); color: var(--c-text); box-shadow: var(--lg-shadow); pointer-events: auto; }
+#navStepList .nl-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; background: var(--c-surface-solid); border-bottom: 1px solid var(--c-border); }
+#navStepList ol { list-style: none; margin: 0; padding: 0; } #navStepList li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--c-border); } #navStepList li.cur { background: var(--c-primary-tint); }
+.nl-ic { color: var(--c-primary); } .nl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .nl-t b { font-weight: 600; } .nl-t small { color: var(--c-text-2); } .nl-d { font-variant-numeric: tabular-nums; color: var(--c-text-2); font-size: var(--fs-sm); white-space: nowrap; }
+@media (min-width: 900px) { #navStepList { right: auto; width: 420px; bottom: 200px; } }
+/* 下方卡片變高（展開「更多」）時，上面的東西跟著往上移；--nav-b 由 nav-ui.js 量測 */
+body.ds #navSpeed, body.ds #navRecenter, body.ds #navVoicePanel, body.ds #navStepList { bottom: max(calc(190px + env(safe-area-inset-bottom)), var(--nav-b, 0px)); }
+@media (max-width: 899px) { body.ds #navSpeed, body.ds #navRecenter, body.ds #navVoicePanel, body.ds #navStepList { bottom: max(calc(192px + env(safe-area-inset-bottom)), calc(var(--nav-b, 0px) + 10px)); } }   /* 讓出地圖來源標示的高度 */
+@media (max-width: 899px) { body.ds.navigating #osmAttr { bottom: max(calc(172px + env(safe-area-inset-bottom)), calc(var(--nav-b, 0px) - 10px)); } }
+
+/* ---------- v1.28 全部頁面的液態玻璃 ----------
+   面板內容多，底色（--lg-sheet）比導航卡片濃；裡面的元件只要用 --c-* 就會換成玻璃上的配色。
+   省電樣式、減少透明度、提高對比、不支援模糊時，底色改成不透明（test/lanes.mjs 檢查最不利底色上的對比） */
+:root { --lg-sheet: rgba(255,255,255,.80); }
+html[data-theme="dark"] { --lg-sheet: rgba(20,24,32,.84); }
+body.ds #panel, body.ds #dsMenu, body.ds #dsTop, body.ds .ds-results, body.ds .ds-pop, body.ds #dsEventCard, body.ds #poiCard, body.ds #busCard, body.ds #navStepList { --c-text: var(--lg-ink); --c-text-2: var(--lg-ink-2); --c-text-3: #434B59; --c-border: rgba(20,32,48,.16); --c-divider: var(--c-border); --c-surface-solid: rgba(255,255,255,.55); --c-surface-2: rgba(15,23,42,.055);
+  --c-primary: #0F479F; --c-primary-strong: #0B3780; --c-primary-tint: rgba(15,71,159,.10); --c-good: #06592A; --c-slow: #6F4100; --c-jam: #941010; }
+html[data-theme="dark"] body.ds #panel, html[data-theme="dark"] body.ds #dsMenu, html[data-theme="dark"] body.ds #dsTop, html[data-theme="dark"] body.ds .ds-results, html[data-theme="dark"] body.ds .ds-pop, html[data-theme="dark"] body.ds #dsEventCard, html[data-theme="dark"] body.ds #poiCard, html[data-theme="dark"] body.ds #busCard, html[data-theme="dark"] body.ds #navStepList { --c-text-3: #C9CFD9; --c-border: rgba(255,255,255,.18); --c-surface-solid: rgba(255,255,255,.12); --c-surface-2: rgba(255,255,255,.09);
+  --c-primary: #C2D9FF; --c-primary-strong: #DCE9FF; --c-primary-tint: rgba(138,180,248,.16); --c-good: #8CE8B0; --c-slow: #FFD98A; --c-jam: #FFBDBD; }
+body.ds #panel, body.ds #dsMenu, body.ds .ds-results, body.ds .ds-pop, body.ds #dsEventCard, body.ds #poiCard, body.ds #busCard, body.ds #navStepList { background: linear-gradient(168deg, rgba(255,255,255,.12), rgba(255,255,255,0) 38%), var(--lg-sheet); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-edge), var(--lg-shadow); color: var(--c-text); }
+body.ds #panel { border-radius: var(--lg-r) var(--lg-r) 0 0; } body.ds #panel h1 { border-radius: 0; } body.ds #panel h1 small { opacity: 1; }
+body.ds #dsMenu, body.ds #poiCard, body.ds #busCard, body.ds #dsEventCard { border-radius: 24px; } body.ds .ds-results, body.ds .ds-pop { border-radius: 22px; }
+@media (min-width: 900px) { body.ds #panel { border-radius: 24px; } }
+/* 搜尋列：模糊放在底層的 ::before，展開的搜尋結果才能自己模糊地圖（巢狀的模糊看不到外面的地圖） */
+body.ds #dsTop { background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none; border-radius: var(--lg-r); }
+body.ds #dsTop::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(168deg, rgba(255,255,255,.12), rgba(255,255,255,0) 60%), var(--lg-sheet); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-edge), var(--lg-shadow); }
+body.ds #poiChips button, body.ds #mapCtl .ds-fab-group > button, body.ds #mapZoom { background: var(--lg-card) !important; color: var(--lg-ink); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-edge), 0 4px 14px rgba(15,23,42,.18); }
+body.ds #dsTop .ds-icon-btn { border-radius: 50%; } body.ds #poiChips button { box-shadow: var(--lg-edge), 0 1px 3px rgba(15,23,42,.2); } body.ds #mapCtl .ds-fab-group > button { border-radius: 50%; } body.ds #mapCtl .ds-fab-group > button[aria-pressed="true"] { background: var(--c-primary) !important; color: var(--c-on-primary); }
+/* 面板裡舊元件的固定底色 */
+body.ds #panel .search-result:not(:empty) { background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: 16px; overflow: hidden auto; } body.ds #panel .search-result div { border-color: var(--c-border); } body.ds #panel .search-result div:hover { background: var(--c-primary-tint); }
+body.ds #panel .step:hover { background: var(--c-surface-2); } body.ds #panel .step.sel, body.ds #panel .tp-opt.sel { background: var(--c-primary-tint); } body.ds #panel .tp-opt { border-color: var(--c-border); } body.ds #panel .tp-m, body.ds #panel .tp-i small { color: var(--c-text-2); }
+
+/* 捲動時固定在上面的標題：底色要濃，內容才不會透出來 */
+body.ds .po-head, body.ds #navStepList .nl-head { background: color-mix(in srgb, var(--lg-solid) 94%, transparent); }
+/* 導航中的語音設定 */
+body.ds #navVoicePanel { padding: 10px 16px 14px; gap: 2px 8px; grid-template-columns: 1fr 1fr; --c-text: var(--lg-ink); } body.ds #navVoicePanel label { grid-column: 1 / -1; }
+body.ds #navVoicePanel label { min-height: 38px; color: var(--lg-ink); }
+body.ds #navVoicePanel label:has(input[type=checkbox]) { justify-content: flex-start; }
+body.ds #navVoicePanel input[type=checkbox] { flex: none; width: 20px; height: 20px; accent-color: var(--c-primary); }
+body.ds #navVoicePanel input[type=range] { accent-color: var(--c-primary); }
+body.ds #navVoicePanel button { margin-top: 6px; min-height: var(--tap); border: 0; border-radius: var(--r-pill); background: rgba(15,23,42,.08); color: var(--lg-ink); font-weight: 600; box-shadow: none; }
+html[data-theme="dark"] body.ds #navVoicePanel button { background: rgba(255,255,255,.14); }
+:root { --lg-solid: #fff; } html[data-theme="dark"] { --lg-solid: #1C1F26; }
+body.ds.lite { --lg-sheet: var(--lg-solid); --lg-blur: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { body.ds { --lg-sheet: var(--lg-solid); --lg-blur: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { body.ds { --lg-sheet: var(--lg-solid); } }
+
+/* ---------- v1.29 國道與快速公路：前方出口與服務區 ---------- */
+#navHighway { position: absolute; z-index: 2; left: var(--sp-3); right: var(--sp-3); display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; pointer-events: auto; background: var(--lg-card); color: var(--lg-ink); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-edge), var(--lg-shadow); }
+#navHighway[hidden] { display: none; }
+#navHighway .hw-h { flex: none; display: flex; justify-content: space-between; align-items: center; width: 100%; height: 38px; min-height: 0; margin: 0; padding: 0 16px; border: 0; background: none; color: inherit; font-size: var(--fs-sm); box-shadow: none; text-align: left; }
+#navHighway .hw-h:disabled { opacity: 1; cursor: default; } #navHighway .hw-h span { font-weight: 500; color: var(--lg-ink-2); }
+#navHighway ol { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+#navHighway li { display: flex; align-items: center; gap: 12px; min-height: 46px; box-sizing: border-box; padding: 3px 16px; border-top: 1px solid color-mix(in srgb, var(--lg-ink) 14%, transparent); }
+.hw-b { flex: none; min-width: 52px; box-sizing: border-box; padding: 2px 6px; border-radius: 7px; background: #0B6B3A; color: #fff; font-size: var(--fs-sm); text-align: center; } .hw-service .hw-b { background: #1558C8; font-size: 12px; line-height: 20px; }
+.hw-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; } .hw-t b { font-weight: 600; } .hw-t b, .hw-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hw-t small { color: var(--lg-ink-2); font-size: 12px; }
+.hw-d { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; } .hw-take { background: color-mix(in srgb, #0B6B3A 22%, transparent); }
+@media (min-width: 900px) { #navHighway { right: auto; width: 420px; } }
+body.ds.lite #navHighway { backdrop-filter: none; -webkit-backdrop-filter: none; }

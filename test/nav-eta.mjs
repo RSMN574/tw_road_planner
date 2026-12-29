@@ -146,6 +146,10 @@ console.log('⑨ 接近複雜路口：自動放大、通過後恢復、不反覆
   ok('轉向時旋轉內插（每 0.1 秒最多 6°，不會瞬間轉 90°）', turns.every((r, i) => i === 0 || Math.abs(r - turns[i - 1]) <= 6.01) && turns[0] < 20, turns.slice(0, 4).map(x => x.toFixed(0)).join('→'));
   const c4 = new CameraController({ vk: 'walk', mode: 'heading' }); c4.step(1, { speed: 0.2, heading: null, accuracy: 6, compass: 135, follow: true, aspect: 2 }); for (let i = 0; i < 40; i++) c4.step(0.1, { speed: 0.2, heading: null, accuracy: 6, compass: 135, follow: true, aspect: 2 });
   ok('停止時用指南針輔助方向', Math.abs(c4.rot - 135) < 3 && c4.source === 'compass', c4.rot.toFixed(0) + '°');
+  const c6 = new CameraController({ vk: 'car', mode: 'heading' }), still = { speed: 0, heading: null, routeBearing: 270, accuracy: 6, follow: true, aspect: 2 };
+  ok('還沒移動：地圖先朝路線方向', c6.step(1, still).rot === 270, c6.rot.toFixed(0) + '°');
+  for (let i = 0; i < 40; i++) c6.step(0.1, { ...still, speed: 10, heading: 200 });
+  ok('開始移動後改用實際方向', Math.abs(c6.rot - 200) < 3, c6.rot.toFixed(0) + '°');
   const c5 = new CameraController({ vk: 'car', mode: 'north' }); for (let i = 0; i < 20; i++) c5.step(0.1, { speed: 10, heading: 90, accuracy: 6, follow: true, aspect: 2 });
   ok('北朝上模式不旋轉', c5.rot === 0);
   const speeds = [5, 20].map(v => { const c = new CameraController({ vk: 'car' }); let o; for (let i = 0; i < 50; i++) o = c.step(0.2, { speed: v, heading: 0, accuracy: 6, follow: true, aspect: 2, distToNext: 1e9 }); return o.widthM; });

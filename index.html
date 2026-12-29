@@ -23,7 +23,7 @@
     <div class="row">
       <label>起點</label>
       <input id="from" type="text" placeholder="搜尋地點、路名，或輸入緯度,經度" autocomplete="off">
-      <button id="myLoc" type="button" style="background:#0f766e;margin-top:6px;font-size:12px;padding:6px;">📍 使用目前位置當起點</button>
+      <button id="myLoc" type="button" style="background:#0f766e;margin-top:6px;font-size:12px;padding:6px;" data-ic="locate">使用目前位置當起點</button>
       <div class="search-result" id="fromResult"></div>
       <div class="hint" id="fromInfo">未設定</div>
     </div>
@@ -36,12 +36,12 @@
     <div class="row" id="osmRow"><div class="hint" id="osmHint"></div></div>
     <div class="row"><label>交通方式</label>
       <select id="mode" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
-        <option value="car" selected>🚗 汽車</option><option value="moto">🛵 一般機車（不走國道、快速道路；標示兩段式左轉）</option><option value="heavy">🏍 大型重機（不走國道，可走快速公路）</option><option value="bike">🚲 腳踏車（優先自行車道）</option><option value="walk">🚶 步行</option><option value="transit">🚌 大眾運輸（台鐵、高鐵、捷運、公車）</option></select>
-      <div id="modeHint" style="font-size:11px;color:#64748b;margin-top:2px"></div></div>
+        <option value="car" selected>汽車</option><option value="moto">一般機車（不走國道、快速道路；標示兩段式左轉）</option><option value="heavy">大型重機（不走國道，可走快速公路）</option><option value="bike">腳踏車（優先自行車道）</option><option value="walk">步行</option><option value="transit">大眾運輸（台鐵、高鐵、捷運、公車）</option></select>
+      <div id="modeHint" style="font-size:11px;color:var(--c-text-2, #64748b);margin-top:2px"></div></div>
     <div class="row" id="transitOnly" style="display:none"><label>大眾運輸</label>
-      <label style="font-size:12px;display:flex;justify-content:space-between;align-items:center;margin-top:6px">出發時間（留空＝現在）<input type="time" id="depTime" style="width:110px"></label></div>
+      <label style="font-size:12px;display:flex;justify-content:space-between;align-items:center;margin-top:6px">出發時間（留空＝現在）<input type="time" id="depTime" style="width:150px"></label></div>
     <button id="go" disabled>規劃路線</button>
-    <button id="startNav" type="button" disabled style="background:#16a34a;margin-top:8px">▶ 開始導航（使用手機 GPS）</button>
+    <button id="startNav" type="button" disabled style="background:#16a34a;margin-top:8px" data-ic="north">開始導航（使用手機 GPS）</button>
     <div class="hint" id="navHint">導航只在網頁前景執行；需要 HTTPS（或 localhost）與定位權限。</div>
     <button id="clear" style="background:#64748b;margin-top:8px;font-size:12px;padding:6px;">清除</button>
     <div id="status"></div>
@@ -68,7 +68,7 @@
     <button id="mapZoomIn" type="button" title="放大（＋ 鍵、滾輪、雙擊）" aria-label="放大">＋</button>
     <div id="mapZoom" title="縮放層級（與一般網頁地圖相同的 z；範圍 z5～z21）">—</div>
     <button id="mapZoomOut" type="button" title="縮小（－ 鍵、滾輪、Shift＋雙擊）" aria-label="縮小">－</button>
-    <button id="mapNorth" type="button" title="北朝上" aria-label="北朝上"><span>⬆</span></button>
+    <button id="mapNorth" type="button" title="北朝上" aria-label="北朝上"><span></span></button>
     <button id="mapRotL" type="button" title="向左旋轉 15°（或右鍵拖曳）" aria-label="向左旋轉">⟲</button>
     <button id="mapRotR" type="button" title="向右旋轉 15°（或右鍵拖曳）" aria-label="向右旋轉">⟳</button>
     <button id="mapPitch" type="button" title="2D／3D 視角（右鍵上下拖曳可調整俯仰角）" aria-pressed="false">3D</button>
@@ -78,7 +78,7 @@
   <div id="mapZoomHint" hidden>超過底圖圖磚的原生層級（z19）：向量放大，線條不會模糊</div>
   <div id="osmAttr" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
   <div id="placeholder">
-    <div class="icon">🗺️</div>
+    <div class="icon" data-ic="layers" data-ic-size="40"></div>
     <div>連線到台灣通伺服器中…</div>
     <div style="font-size:12px;opacity:.6">路線將繪製於此處</div>
   </div>
@@ -87,11 +87,13 @@
 
 <div id="offlineBar" hidden>目前離線：已載入的地圖與頁面仍可使用，TDX 即時資料與重新規劃需要網路</div>
 <div id="navUI" hidden>
-  <div id="navTop" role="status" aria-live="polite"><div id="navArrow" aria-label="">⬆</div><div class="txt"><div id="navDist">—</div><div id="navRoad"></div><div id="navLanes" hidden></div><div id="navThen"></div></div></div>
-  <div id="navChips"><span id="gpsChip" data-s="idle">GPS 未啟動</span><button id="navOrient" type="button">🧭 車頭朝上</button></div>
+  <div id="navTop" role="status" aria-live="polite"><div id="navArrow" aria-label=""></div><div class="txt"><div id="navDist">—</div><div id="navRoad"></div><div id="navSign" hidden></div><div id="navLanes" hidden></div><div id="navThen"></div></div></div>
+  <div id="navChips"><span id="navNow" hidden></span><span id="gpsChip" data-s="idle">GPS 未啟動</span><button id="navOrient" type="button">車頭朝上</button></div>
   <div id="navMsg" hidden></div>
+  <div id="navHighway" role="region" aria-label="前方的出口與服務區" hidden></div>
+  <div id="navStepList" role="dialog" aria-label="接下來的步驟" hidden></div>
   <div id="navSpeed" role="status" aria-live="off"><div class="ns-cur"><b id="nsKmh">—</b><small>km/h</small></div><div class="ns-lim" id="nsLim"></div><div class="ns-meta"><span id="nsRoad"></span><small id="nsMeta">等待 GPS</small><small id="nsWarn" hidden></small></div></div>
-  <button id="navRecenter" type="button" hidden>◎ 回到定位</button>
+  <button id="navRecenter" type="button" hidden data-ic="locate">回到定位</button>
   <div id="navVoicePanel" hidden>
     <label><input type="checkbox" id="vOn" checked> 語音提示</label>
     <label>語速 <input type="range" id="vRate" min="0.6" max="1.6" step="0.1" value="1"></label>
@@ -99,13 +101,14 @@
     <label>提示距離 <select id="vDist"><option value="0.6">近</option><option value="1" selected>標準</option><option value="1.5">遠</option></select></label>
     <label><input type="checkbox" id="navSmooth" checked> 箭頭平滑移動（關閉較省電）</label>
     <label><input type="checkbox" id="navTilt" checked> 行進中傾斜視角（3D）</label>
-    <button id="navLog" type="button">⬇ 下載行程紀錄</button>
+    <label><input type="checkbox" id="navHw" checked> 國道顯示前方出口與服務區</label>
+    <button id="navLog" type="button" data-ic="download">下載行程紀錄</button>
     <button id="vTest" type="button">測試語音</button>
   </div>
   <div id="navBottom">
     <div class="info"><div><small>剩餘距離</small><b id="navRem">—</b></div><div><small>預計抵達</small><b id="navEta">—</b></div><div><small>剩餘時間</small><b id="navLeft">—</b></div></div>
     <div class="note" id="navNote">時間為系統推估</div>
-    <div class="btns"><button id="navMore" type="button" aria-expanded="false" aria-label="更多：暫停、重複、語音">⋯ 更多</button><button id="navPause" type="button">⏸ 暫停</button><button id="navRepeat" type="button">🔁 重複</button><button id="navVoiceBtn" type="button">🔊 語音</button><button id="navEnd" type="button" class="danger">結束</button></div>
+    <div class="btns"><button id="navMore" type="button" aria-expanded="false" aria-label="更多：暫停、重複、語音" data-ic="more">更多</button><button id="navSteps" type="button" aria-haspopup="dialog" data-ic="list">步驟</button><button id="navPause" type="button">暫停</button><button id="navRepeat" type="button" data-ic="repeat">重複</button><button id="navVoiceBtn" type="button" data-ic="volume">語音</button><button id="navEnd" type="button" class="danger">結束</button></div>
   </div>
 </div>
 
@@ -117,7 +120,7 @@
     if (shown || window.__twBooted) return; shown = true;
     var ph = document.getElementById('placeholder'); if (!ph) return;
     ph.style.display = ''; ph.hidden = false;
-    ph.innerHTML = '<div class="icon">⚠️</div><div>網頁程式沒有正常啟動' + (why ? '（' + why + '）' : '') + '</div>' +
+    ph.innerHTML = '<div class="icon">!</div><div>網頁程式沒有正常啟動' + (why ? '（' + why + '）' : '') + '</div>' +
       '<div style="font-size:12px;opacity:.7">可能是瀏覽器保留了舊版本的檔案</div>' +
       '<button id="bootReset" type="button" style="margin-top:10px;padding:6px 14px;font-size:14px">清除快取並重新載入</button>';
     document.getElementById('bootReset').onclick = function () {

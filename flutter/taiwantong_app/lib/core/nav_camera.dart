@@ -19,14 +19,19 @@ class NavCamera {
   bool headingUp, tiltOn;
   double _rot = 0, _t = 0, _tilt = 0, _anchorY = 0.62, _lastZoomT = -1e9;
   double? _hdg, _widthM, _targetW, _slowSince;
-  bool _tiltWant = false, _wasJunction = false;
+  bool _tiltWant = false, _wasJunction = false, _seeded = false;
   ({int idx, double? passedAt})? _jn;
   final Set<int> _done = {};
 
-  CameraFrame step(double dt, {required double speed, double? heading, required double accuracy, required NavState state, required double aspect}) {
+  CameraFrame step(double dt, {required double speed, double? heading, double? routeBearing, required double accuracy, required NavState state, required double aspect}) {
     _t += dt;
     if (accuracy <= 30 && speed >= _p.lock && heading != null) _hdg = _hdg == null ? heading : lerpAngle(_hdg!, heading, 1 - math.exp(-dt / 0.6));
-    final want = headingUp ? _hdg ?? 0 : 0.0, d = ((want - _rot + 540) % 360) - 180, maxStep = 60 * dt;
+    // 還沒移動過（沒有可信的方向）：先用路線的方向，第一次直接轉到位
+    if (_hdg == null && !_seeded && headingUp && routeBearing != null) {
+      _seeded = true;
+      _rot = routeBearing;
+    }
+    final want = headingUp ? _hdg ?? routeBearing ?? 0 : 0.0, d = ((want - _rot + 540) % 360) - 180, maxStep = 60 * dt;
     _rot = (_rot + (d * math.min(1, dt * 4)).clamp(-maxStep, maxStep) + 360) % 360;
     // 路口放大：通過後 2.5 秒才恢復，同一個路口只放大一次
     final next = state.next, after = state.after, jn = _jn;

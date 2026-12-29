@@ -23,7 +23,7 @@ export class CameraController {
   }
   setMode(m) { this.mode = m; }
   get busy() { return this._busy; }
-  // inp：{ speed, heading, accuracy, compass, distToNext, next, complex, follow, aspect（畫面高÷寬） }
+  // inp：{ speed, heading, routeBearing（路線方向，還沒移動過時用）, accuracy, compass, distToNext, next, complex, follow, aspect（畫面高÷寬） }
   step(dt, inp) {
     const c = CAM, v = Math.max(0, inp.speed || 0), acc = inp.accuracy ?? 99; this.t += dt;
     // ① 方向
@@ -32,7 +32,9 @@ export class CameraController {
     else if (v >= c.lockMps[this.vk] && inp.heading != null && isFinite(inp.heading)) { target = inp.heading; this.source = 'gps'; }
     else if (inp.compass != null) { target = inp.compass; this.source = 'compass'; }
     if (target != null) this.hdg = this.hdg == null ? target : camLerpAng(this.hdg, target, 1 - Math.exp(-dt / c.headTau));
-    const want = this.mode === 'heading' && this.hdg != null ? this.hdg : 0, d = ((want - this.rot + 540) % 360) - 180, maxStep = c.maxRotDps * dt;
+    const seed = this.hdg == null && this.mode === 'heading' ? inp.routeBearing ?? null : null;
+    if (seed != null && !this.seeded) { this.seeded = true; this.rot = seed; }                 // 還沒有可信的方向：先朝路線方向，第一次直接轉到位
+    const want = this.mode === 'heading' ? this.hdg ?? seed ?? 0 : 0, d = ((want - this.rot + 540) % 360) - 180, maxStep = c.maxRotDps * dt;
     const rot0 = this.rot; this.rot = (this.rot + Math.max(-maxStep, Math.min(maxStep, d * Math.min(1, dt * 4))) + 360) % 360;
     // ② 路口放大狀態
     const nx = inp.next, turn = nx && !['straight', 'arrive', 'start', 'waypoint'].includes(nx.turnType), approach = Math.max(150, v * 12);

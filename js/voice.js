@@ -11,13 +11,19 @@ export const VoiceTemplates = {
     if (st.turnType === 'waypoint') return `抵達途經點${st.wp ? ' ' + st.wp : ''}`;
     if (st.turnType === 'ferry') return '搭乘渡輪';
     const d = st.dir === 'left' ? '左' : st.dir === 'right' ? '右' : '';
+    if (st.exit) return `靠${d || '右'}走出口`; if (st.merge) return '匯入主線';
     switch (st.turnType) { case 'uturn': return '迴轉'; case 'sharp': return `向${d || '右'}後方轉彎`; case 'slight': return `稍微向${d || '右'}轉`; case 'turn': return st.twoStage === 'yes' && d === '左' ? '兩段式左轉' : `${d || '右'}轉`; default: return '直行'; }
   },
   lane(st) { return st.lanes && st.lanes.source === 'osm' && st.lanes.text ? `，${st.lanes.text}` : ''; },   // 只念 OSM 登錄的標線；推估的只顯示在畫面上
-  road(st) { return st.roadName ? `進入${st.roadName}` : ''; },
-  ahead(st, d) { if (st.turnType === 'waypoint') return `前方${this.dist(d)}，即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? `前方${this.dist(d)}，即將抵達目的地` : `前方${this.dist(d)}，${this.action(st)}${st.roadName ? '，' + this.road(st) : ''}${this.lane(st)}`; },
-  now(st) { if (st.turnType === 'waypoint') return `即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? '即將抵達目的地' : `現在${this.action(st)}${st.roadName ? '，' + this.road(st) : ''}`; },
+  // 出口編號與名稱、往哪裡（OSM 登錄的路標，v1.28）
+  exitName(st) { return st.exit ? [st.exit.ref, st.exit.name].filter(Boolean).join(' ') : ''; },
+  toward(st) { return st.to && st.to.length ? `往${st.to.slice(0, 2).join('、')}` : ''; },
+  road(st) { const e = this.exitName(st); return [e || (st.roadName ? `進入${st.roadName}` : ''), this.toward(st)].filter(Boolean).join('，'); },
+  _into(st) { const r = this.road(st); return r ? '，' + r : ''; },
+  ahead(st, d) { if (st.turnType === 'waypoint') return `前方${this.dist(d)}，即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? `前方${this.dist(d)}，即將抵達目的地` : `前方${this.dist(d)}，${this.action(st)}${this._into(st)}${this.lane(st)}`; },
+  now(st) { if (st.turnType === 'waypoint') return `即將抵達途經點${st.roadName ? '，' + st.roadName : ''}`; return st.turnType === 'arrive' ? '即將抵達目的地' : `現在${this.action(st)}${st.exit ? (this.exitName(st) ? '，' + this.exitName(st) : '') : st.roadName ? '，進入' + st.roadName : ''}`; },
   start(total, remS, firstRoad) { return `開始導航，${firstRoad ? '沿' + firstRoad + '行駛，' : ''}全程約${this.dist(total)}，預計${this.minutes(remS)}`; },
+  sideText(st) { return st && st.side === 'left' ? '目的地在左側' : st && st.side === 'right' ? '目的地在右側' : ''; },
   offroute: () => '您已偏離路線', rerouting: () => '正在重新規劃路線', rerouted: () => '已重新規劃路線', arrived: () => '您已抵達目的地',
   rerouteFailed: () => '重新規劃失敗，請確認網路或手動調整', gpsLost: () => 'GPS 訊號中斷', gpsBack: () => 'GPS 訊號恢復', backOnRoute: () => '已回到路線上'
 };
@@ -122,7 +128,7 @@ export class AnnouncementManager {
       case 'reroute-failed': say(VoiceTemplates.rerouteFailed(), 3, 'rr-fail'); break;
       case 'back-on-route': say(VoiceTemplates.backOnRoute(), 2, 'back'); break;
       case 'step-passed': if (state.passed && state.passed.turnType === 'waypoint') say(`已抵達途經點${state.passed.roadName ? '，' + state.passed.roadName : ''}，繼續前往下一站`, 3, 'wp-' + (state.passed.wp || 0)); break;
-      case 'arrived': this.engine.queue.clear(); say(VoiceTemplates.arrived(), 3, 'arrived'); break;
+      case 'arrived': this.engine.queue.clear(); say([VoiceTemplates.arrived(), VoiceTemplates.sideText(state && state.next)].filter(Boolean).join('，'), 3, 'arrived'); break;
       case 'update': { const a = this.detector.detect(state, PROMPT_PROFILE[this.profileKey], this.scale); if (a) this.engine.speak(a); break; }
     }
   }

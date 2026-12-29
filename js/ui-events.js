@@ -80,7 +80,7 @@ export function init() {
     if (getMode() === 'transit') {                                 // 大眾運輸：不走道路候選，直接查公車＋捷運方案
       btn.disabled = false; btn.textContent = '規劃路線';
       State.routeSet = []; State.activeKey = null; State.currentRoute = null; State.selStep = -1; renderRouteList(); renderSteps(); renderAnalysis();
-      try { const d = await tpPlan(State.fromPoint, State.toPoint, osmPtLL); placeholder.classList.add('hidden'); showStatus(d.itineraries.length ? `✅ 找到 ${d.itineraries.length} 個大眾運輸方案（伺服器 ${Math.round(performance.now() - t0)} ms）` : '⚠ 找不到大眾運輸方案', d.itineraries.length ? 'success' : 'loading'); }
+      try { const d = await tpPlan(State.fromPoint, State.toPoint, osmPtLL); placeholder.classList.add('hidden'); showStatus(d.itineraries.length ? `✅ 找到 ${d.itineraries.length} 個大眾運輸方案（伺服器 ${Math.round(performance.now() - t0)} ms）` : '⚠ 找不到大眾運輸方案', d.itineraries.length ? 'success' : 'loading note'); }
       catch (err) { showStatus(`❌ ${esc(err.message)}`, 'error'); }
       return;
     }

@@ -49,7 +49,7 @@ SDK 預設向「載入 maps.js 的同一個伺服器」要資料；要指定別�
 | `DirectionsService` | `route(request[, callback])` 回傳 Promise | `travelMode`：`DRIVING` `WALKING` `BICYCLING` `TRANSIT` `TWO_WHEELER`（機車）`HEAVY_MOTORCYCLE`（大型重機，台灣通專屬）；`origin`／`destination` 可以是座標或文字（自動搜尋）；`waypoints`；`provideRouteAlternatives`；`drivingOptions.departureTime`；`transitOptions`：`departureTime`、`modes`（`BUS` `METRO` `LIGHT_RAIL` `TRAIN` `HIGH_SPEED_RAIL`）、`bike`（`false`＝不用 YouBike）、`maxWalkMeters`、`maxTransfers`；`arrivalTime` 不支援，會回 `INVALID_REQUEST`。結果是 Google 的 `DirectionsResult` 格式（`routes[].legs[].distance/duration/steps`、`overview_path`、`overview_polyline`、`bounds`），另附 `routes[].taiwantong`（速限、即時路況、原始資料） |
 | `PlannerService`（台灣通專屬） | `plan(request)` 回傳 Promise | 一次比較多種交通方式，見 1.6 |
 | `DirectionsRenderer` | `setMap` `setDirections` `setRouteIndex` `getRouteIndex` `setOptions` | `suppressMarkers` `preserveViewport` `polylineOptions` `markerOptions`（起終點圖標）`showAlternatives`（其他方案畫灰線，點一下切換；事件 `routeindex_changed`）。大眾運輸依路段上色，步行畫虛線 |
-| `Geocoder` | `geocode({ address })`（店家、地標、路名、「緯度,經度」）、`geocode({ location })`（反查最近道路） | 結果：`formatted_address` `geometry.location` `place_id` `types` |
+| `Geocoder` | `geocode({ address })`（店家、地標、路名、路口、門牌、「緯度,經度」；門牌與路口排最前面，`partial_match: true`＝只找到最接近的門牌）、`geocode({ location })`（反查最近道路） | 結果：`formatted_address` `geometry.location` `place_id` `types` |
 | `TrafficLayer` | `setMap` | TDX 即時路況（紅黃綠） |
 | `geometry.spherical` | `computeDistanceBetween` `computeLength` `computeHeading` `computeOffset` | |
 | `geometry.encoding` | `encodePath` `decodePath` | 與 Google 的編碼折線相同 |

@@ -27,7 +27,7 @@ const distToPoly = (p, P) => { let m = Infinity; for (let i = 0; i < P.length - 
   const mk = async (opts = {}) => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['geolocation'], geolocation: { latitude: LAT0, longitude: LON0, accuracy: 10 }, ...opts }); await ctx.addInitScript(SPY); const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); }); page.on('request', r => { if (/api\/v1\/osm\//.test(r.url())) reqs.push(r.url()); }); return { ctx, page, errs }; };
   const ready = page => page.waitForFunction(() => /OSM/.test(document.getElementById('stats').textContent), null, { timeout: 20000 });
   const setPt = async (page, id, [la, lo]) => { await page.fill('#' + id, `${la},${lo}`); await page.press('#' + id, 'Enter'); };
-  const plan = async (page, from, to, mode = 'car') => { await page.selectOption('#mode', mode); await setPt(page, 'from', from); await setPt(page, 'to', to); await page.click('#go'); await page.waitForFunction(() => /找到|❌/.test(document.getElementById('status').textContent), null, { timeout: 30000 }); };
+  const plan = async (page, from, to, mode = 'car') => { await page.selectOption('#mode', mode); await setPt(page, 'from', from); await setPt(page, 'to', to); await page.click('#go'); await page.waitForFunction(() => /找到|error/.test(document.getElementById('status').textContent + ' ' + document.getElementById('status').className), null, { timeout: 30000 }); };
   const tilesDrawn = page => page.evaluate(() => { const g = document.querySelector('#osmBase'); return g ? g.querySelectorAll('path').length : 0; });
 
   if (REAL) {
@@ -76,7 +76,7 @@ const distToPoly = (p, P) => { let m = Infinity; for (let i = 0; i < P.length - 
     const r = await page.evaluate(() => ({ steps: [...document.querySelectorAll('#steps .step')].map(e => e.innerText), list: document.getElementById('routes').innerText, an: document.getElementById('analysisBox').innerText }));
     ok('步行搭渡輪：步驟有「搭乘渡輪」，清單與分析註明不含候船', r.steps.some(t => /渡輪/.test(t)) && /渡輪/.test(r.list) && /候船/.test(r.an), r.steps.filter(t => /渡輪/.test(t)).join(''));
     await plan(page, at(4, 4), [LAT0 + 0.004, LON0 + 0.022], 'car');
-    ok('汽車到不了只載人的渡輪小島：顯示找不到路線', /❌/.test(await page.evaluate(() => document.getElementById('status').textContent)));
+    ok('汽車到不了只載人的渡輪小島：顯示找不到路線', /error/.test(await page.evaluate(() => document.getElementById('status').className)));
     ok('沒有 JS 錯誤', errs.length === 0, errs.join(' | ')); await ctx.close(); }
 
   console.log('③ GPS 導航（ETA 用伺服器的分段時間）、偏航由伺服器重新規劃');

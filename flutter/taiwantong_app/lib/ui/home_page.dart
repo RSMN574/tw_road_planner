@@ -13,6 +13,7 @@ import '../map/map_style.dart';
 import '../map/map_view.dart';
 import '../state/app_model.dart';
 import '../state/panels.dart';
+import '../theme/app_theme.dart';
 import 'panels/bus_panels.dart';
 import 'panels/nav_panel.dart';
 import 'panels/place_panel.dart';
@@ -20,8 +21,10 @@ import 'panels/plan_panel.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'widgets/common.dart';
+import 'widgets/glass.dart';
+import 'widgets/tw_icon.dart';
 
-const _categories = [('fuel', '加油站', Icons.local_gas_station), ('parking', '停車場', Icons.local_parking), ('convenience', '便利商店', Icons.storefront), ('restaurant', '餐廳', Icons.restaurant), ('cafe', '咖啡', Icons.local_cafe), ('charging', '充電站', Icons.ev_station), ('atm', 'ATM', Icons.atm), ('toilets', '廁所', Icons.wc), ('pharmacy', '藥局', Icons.medication), ('hospital', '醫院', Icons.local_hospital), ('hotel', '住宿', Icons.hotel)];
+const _categories = [('fuel', '加油站', 'fuel'), ('parking', '停車場', 'parking'), ('convenience', '便利商店', 'store'), ('restaurant', '餐廳', 'food'), ('cafe', '咖啡', 'cafe'), ('charging', '充電站', 'charge'), ('atm', 'ATM', 'bank'), ('toilets', '廁所', 'toilet'), ('pharmacy', '藥局', 'pill'), ('hospital', '醫院', 'health'), ('hotel', '住宿', 'bed')];
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -100,8 +103,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onPopInvokedWithResult: (did, _) async {
         if (did) return;
         if (top is NavPanel) {
-          final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: const Text('結束導航？'), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('繼續導航')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('結束'))]));
-          if (yes != true || app.panel != top) return;
+          if (!await confirmEndNavigation(context) || app.panel != top) return;
         }
         app.pop();
       },
@@ -121,8 +123,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             ),
             if (top is! NavPanel) Positioned(left: 8, bottom: _attributionBottom(context, top, pad), child: const Attribution()),
-            if (top == null) const _HomeOverlay(),
-            if (top != null) Positioned.fill(child: ListenableBuilder(key: ObjectKey(top), listenable: top, builder: (_, _) => _view(top))),
+            if (top == null) BackdropGroup(child: const _HomeOverlay()),
+            if (top != null) Positioned.fill(child: ListenableBuilder(key: ObjectKey(top), listenable: top, builder: (_, _) => BackdropGroup(child: GlassTheme(child: _view(top))))),
           ]),
         ),
       ),
@@ -157,10 +159,21 @@ class _HomeOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context), s = Theme.of(context).colorScheme, pad = MediaQuery.paddingOf(context), problem = app.location.problem;
-    Widget chip(String label, IconData icon, VoidCallback f) => Padding(
+    final app = AppScope.of(context), t = Theme.of(context), s = t.colorScheme, c = AppColors.of(context), pad = MediaQuery.paddingOf(context), problem = app.location.problem;
+    Widget chip(String label, String icon, VoidCallback f) => Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: ActionChip(avatar: Icon(icon, size: 18, color: s.primary), label: Text(label), elevation: 2, materialTapTargetSize: MaterialTapTargetSize.padded, onPressed: f),
+          child: Center(
+            child: Glass(
+              radius: 20,
+              child: InkWell(
+                onTap: f,
+                child: Semantics(
+                  button: true,
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), child: Row(mainAxisSize: MainAxisSize.min, children: [TwIcon(icon, size: 18, color: s.primary), const SizedBox(width: 7), Text(label, style: t.textTheme.labelLarge?.copyWith(color: c.onGlass))])),
+                ),
+              ),
+            ),
+          ),
         );
     return Stack(children: [
       Positioned(
@@ -168,18 +181,17 @@ class _HomeOverlay extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Material(
-              color: s.surface, elevation: 4, borderRadius: BorderRadius.circular(28),
+            child: Glass(
               child: InkWell(
-                borderRadius: BorderRadius.circular(28), onTap: () => _search(context, app),
+                onTap: () => _search(context, app),
                 child: SizedBox(
                   height: 54,
                   child: Row(children: [
                     const SizedBox(width: 18),
-                    Icon(Icons.search, color: s.onSurfaceVariant),
+                    TwIcon('search', color: c.onGlass2),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('要去哪裡？', style: TextStyle(fontSize: 17, color: s.onSurfaceVariant))),
-                    IconButton(tooltip: '設定', onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppScope(model: app, child: const SettingsPage()))), icon: const Icon(Icons.settings_outlined)),
+                    Expanded(child: Text('要去哪裡？', style: TextStyle(fontSize: 17, color: c.onGlass2))),
+                    IconButton(tooltip: '設定', onPressed: () => Navigator.of(context).push(GlassPage.route<void>(context, const SettingsPage())), icon: const TwIcon('gear')),
                     const SizedBox(width: 4),
                   ]),
                 ),
@@ -189,8 +201,8 @@ class _HomeOverlay extends StatelessWidget {
           SizedBox(
             height: 56,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-              chip('回家', Icons.home, () => _go(context, app, app.settings.home, '家', app.settings.setHome)),
-              chip('公司', Icons.work, () => _go(context, app, app.settings.work, '公司', app.settings.setWork)),
+              chip('回家', 'home', () => _go(context, app, app.settings.home, '家', app.settings.setHome)),
+              chip('公司', 'work', () => _go(context, app, app.settings.work, '公司', app.settings.setWork)),
               for (final (code, label, icon) in _categories)
                 chip(label, icon, () {
                   final c = app.searchCenter;
@@ -198,8 +210,8 @@ class _HomeOverlay extends StatelessWidget {
                 }),
             ]),
           ),
-          if (app.server == ServerState.offline || app.server == ServerState.outdated) _Alert(icon: Icons.cloud_off, text: app.serverMessage, action: '重試', onTap: app.checkServer),
-          if (problem != null) _Alert(icon: Icons.location_off, text: problem.message, action: problem.action, onTap: app.location.resolveProblem),
+          if (app.server == ServerState.offline || app.server == ServerState.outdated) _Alert(icon: 'offline', text: app.serverMessage, action: '重試', onTap: app.checkServer),
+          if (problem != null) _Alert(icon: 'nolocate', text: problem.message, action: problem.action, onTap: app.location.resolveProblem),
         ]),
       ),
       Positioned(
@@ -209,14 +221,20 @@ class _HomeOverlay extends StatelessWidget {
             valueListenable: app.map.bearing,
             builder: (_, b, _) => angDiff(b, 0) < 1
                 ? const SizedBox.shrink()
-                : Padding(padding: const EdgeInsets.only(bottom: 10), child: MapButton(icon: Icons.explore, label: '北方朝上', onPressed: app.map.resetNorth, child: Transform.rotate(angle: -b * 3.14159 / 180, child: Icon(Icons.navigation, color: s.error)))),
+                : Padding(padding: const EdgeInsets.only(bottom: 10), child: MapButton(icon: 'north', label: '北方朝上', onPressed: app.map.resetNorth, child: Transform.rotate(angle: -b * 3.14159 / 180, child: TwIcon('north', color: s.error)))),
           ),
-          MapButton(icon: Icons.my_location, label: '目前位置', active: app.location.fix != null, onPressed: app.locate),
+          MapButton(icon: 'locate', label: '目前位置', active: app.location.fix != null, onPressed: app.locate),
           const SizedBox(height: 12),
-          FloatingActionButton(tooltip: '規劃路線', backgroundColor: s.primary, foregroundColor: s.onPrimary, onPressed: () async {
-            final p = await pickPlace(context, title: '要去哪裡？');
-            if (p != null) app.push(PlanPanel(app, to: p));
-          }, child: const Icon(Icons.directions)),
+          Glass(
+            radius: 22, color: s.primary.withValues(alpha: 0.84), solid: s.primary,
+            child: IconButton(
+              tooltip: '規劃路線', constraints: const BoxConstraints.tightFor(width: 58, height: 58), icon: TwIcon('route', color: s.onPrimary),
+              onPressed: () async {
+                final p = await pickPlace(context, title: '要去哪裡？');
+                if (p != null) app.push(PlanPanel(app, to: p));
+              },
+            ),
+          ),
         ]),
       ),
     ]);
@@ -225,7 +243,7 @@ class _HomeOverlay extends StatelessWidget {
 
 class _Alert extends StatelessWidget {
   const _Alert({required this.icon, required this.text, required this.action, required this.onTap});
-  final IconData icon;
+  final String icon;
   final String text, action;
   final VoidCallback onTap;
   @override
@@ -233,12 +251,12 @@ class _Alert extends StatelessWidget {
     final s = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      child: Material(
-        color: s.errorContainer, elevation: 2, borderRadius: BorderRadius.circular(14),
+      child: Glass(
+        radius: 22, color: s.errorContainer.withValues(alpha: 0.86), solid: s.errorContainer,
         child: Padding(
           padding: const EdgeInsets.only(left: 14, right: 4),
           child: Row(children: [
-            Icon(icon, size: 20, color: s.onErrorContainer),
+            TwIcon(icon, size: 20, color: s.onErrorContainer),
             const SizedBox(width: 10),
             Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(text, style: TextStyle(color: s.onErrorContainer)))),
             TextButton(onPressed: onTap, style: TextButton.styleFrom(foregroundColor: s.onErrorContainer), child: Text(action)),

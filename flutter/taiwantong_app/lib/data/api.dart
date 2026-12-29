@@ -76,7 +76,13 @@ class Api {
 
   Future<List<Place>> searchRoads(String q, {LatLon? near}) async {
     final d = await get('osm/search', {'q': q, if (near != null) 'near': near.query});
-    return [for (final r in (d['results'] as List? ?? const []).take(5)) Place(name: '${r['name']}', at: LatLon((r['lat'] as num).toDouble(), (r['lon'] as num).toDouble()), kind: '道路', icon: 'road')];
+    return [for (final r in (d['results'] as List? ?? const []).take(8)) Place.fromRoad((r as Map).cast<String, dynamic>())];
+  }
+
+  /// 這條路和哪些路相交（依路名與行政區）。
+  Future<List<Place>> crossings(Place road) async {
+    final d = await get('osm/road', {'name': road.name, 'area': road.address ?? '', 'near': road.at.query});
+    return [for (final c in d['crossings'] as List? ?? const []) Place(name: '${road.name}與${c['name']}路口', at: LatLon((c['lat'] as num).toDouble(), (c['lon'] as num).toDouble()), address: road.address, kind: '路口', icon: 'crossing')];
   }
 
   Future<List<Place>> category(String code, LatLon near, {int limit = 30}) async => _places(await get('poi/search', {'category': code, 'near': near.query, 'limit': '$limit'}));

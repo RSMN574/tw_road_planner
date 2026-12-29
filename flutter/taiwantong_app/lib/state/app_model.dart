@@ -187,9 +187,12 @@ class AppModel extends ChangeNotifier {
   /// 導航跟隨時改由畫面上的車輛圖示表示，地圖上不重複畫。
   bool hideMe = false;
   String meIcon = 'me';
+
+  /// 導航中路線的方向：車子還沒動、沒有行進方向時，車頭先朝這裡。
+  double? meBearing;
   void drawMe() {
-    final f = location.fix;
-    map.setData(MapSources.me, f == null || hideMe ? const [] : [pointFeature(LatLon(f.lat, f.lon), {'icon': meIcon, if (f.heading != null && (f.speed ?? 0) > 0.7 || f.heading != null && meIcon != 'me') 'heading': f.heading!})]);
+    final f = location.fix, h = f?.heading ?? (meIcon != 'me' ? meBearing : null);
+    map.setData(MapSources.me, f == null || hideMe ? const [] : [pointFeature(LatLon(f.lat, f.lon), {'icon': meIcon, if (h != null && ((f.speed ?? 0) > 0.7 || meIcon != 'me')) 'heading': h})]);
     notifyListeners();
   }
 

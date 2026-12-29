@@ -7,10 +7,14 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.live, required this.estimate, required this.route, required this.routeCasing, required this.routeAlt, required this.routeDone,
     required this.jam, required this.slow, required this.navBanner, required this.onNavBanner, required this.home, required this.work,
     required this.glass, required this.glassBar, required this.glassAlert, required this.onGlass, required this.onGlass2, required this.glassEnd,
+    required this.glassSheet, required this.solid,
   });
 
   /// 液態玻璃：卡片、轉向卡、警示卡的底色，卡片上的文字、次要文字，結束鈕。
   final Color glass, glassBar, glassAlert, onGlass, onGlass2, glassEnd;
+
+  /// 內容多的面板與整頁用的玻璃底色（比卡片濃，字才清楚），與面板的不透明底色。
+  final Color glassSheet, solid;
 
   /// 即時資料、推估資料。
   final Color live, estimate;
@@ -20,12 +24,23 @@ class AppColors extends ThemeExtension<AppColors> {
     live: Color(0xff0b7a3b), estimate: Color(0xff9a5b00), route: Color(0xff1a6cf0), routeCasing: Color(0xff0c3f94), routeAlt: Color(0xff8fa3bd), routeDone: Color(0xffa9b4c2),
     jam: Color(0xffd32f2f), slow: Color(0xfff08c00), navBanner: Color(0xff103a7a), onNavBanner: Colors.white, home: Color(0xff1a6cf0), work: Color(0xff8a4b08),
     glass: Color(0xb8ffffff), glassBar: Color(0xcc103a7a), glassAlert: Color(0xd6961816), onGlass: Color(0xff14171c), onGlass2: Color(0xff3a424e), glassEnd: Color(0xe0be1816),
+    glassSheet: Color(0xc7ffffff), solid: Colors.white,
   );
   static const dark = AppColors(
     live: Color(0xff6fdc9a), estimate: Color(0xffffbd66), route: Color(0xff5b9dff), routeCasing: Color(0xff12315f), routeAlt: Color(0xff64748b), routeDone: Color(0xff4b5563),
     jam: Color(0xffff6b6b), slow: Color(0xffffb13d), navBanner: Color(0xff0c224a), onNavBanner: Colors.white, home: Color(0xff8ab8ff), work: Color(0xffe8b27a),
     glass: Color(0xbd141820), glassBar: Color(0xc70c224a), glassAlert: Color(0xdb7a1412), onGlass: Color(0xfff3f5f8), onGlass2: Color(0xffd3d9e2), glassEnd: Color(0xe0b21c1a),
+    glassSheet: Color(0xd1141820), solid: Color(0xff161b22),
   );
+
+  /// 放在玻璃上時：狀態顏色加深（深色模式調亮），底下的地圖不管深淺都看得清楚。
+  static final lightGlass = light._on(live: const Color(0xff06592a), estimate: const Color(0xff6f4100), jam: const Color(0xffa31515), slow: const Color(0xff7a4300));
+  static final darkGlass = dark._on(live: const Color(0xff8ce8b0), estimate: const Color(0xffffc880), jam: const Color(0xffffb3b3), slow: const Color(0xffffc266));
+  AppColors _on({required Color live, required Color estimate, required Color jam, required Color slow}) => AppColors(
+        live: live, estimate: estimate, jam: jam, slow: slow, route: route, routeCasing: routeCasing, routeAlt: routeAlt, routeDone: routeDone, navBanner: navBanner, onNavBanner: onNavBanner, home: home, work: work,
+        glass: glass, glassBar: glassBar, glassAlert: glassAlert, onGlass: onGlass, onGlass2: onGlass2, glassEnd: glassEnd, glassSheet: glassSheet, solid: solid,
+      );
+
   static AppColors of(BuildContext c) => Theme.of(c).extension<AppColors>()!;
 
   @override
@@ -55,6 +70,25 @@ abstract final class AppTheme {
         ),
         AppColors.dark,
       );
+
+  /// 玻璃裡面的主題：卡片、標籤、分隔線都是半透明，文字改用玻璃上的顏色。
+  static ThemeData onGlass(ThemeData t) {
+    final dark = t.brightness == Brightness.dark, c = dark ? AppColors.darkGlass : AppColors.lightGlass;
+    if (identical(t.extension<AppColors>(), c)) return t;
+    final s = t.colorScheme.copyWith(
+      onSurface: c.onGlass, onSurfaceVariant: c.onGlass2, outlineVariant: Color(dark ? 0x33ffffff : 0x29142030), surface: Color(dark ? 0x14ffffff : 0x73ffffff),
+      surfaceContainerHighest: Color(dark ? 0x24ffffff : 0x8cffffff), secondaryContainer: Color(dark ? 0xff2b4a7a : 0xffcfe0ff), onSecondaryContainer: Color(dark ? 0xffeaf1ff : 0xff062a66),
+      primary: dark ? const Color(0xffc2d9ff) : const Color(0xff0f479f), error: dark ? const Color(0xffffc4bd) : const Color(0xff94160f),
+    );
+    const pill = StadiumBorder();
+    return t.copyWith(
+      colorScheme: s, extensions: [c], dividerColor: s.outlineVariant, dividerTheme: DividerThemeData(color: s.outlineVariant, space: 1, thickness: 1),
+      chipTheme: ChipThemeData(side: BorderSide(color: s.outlineVariant), backgroundColor: s.surface, shape: pill),
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(48, 48), shape: pill, textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), shape: pill)),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(minimumSize: const Size(48, 48), shape: pill)),
+    );
+  }
 
   static ThemeData _build(ColorScheme s, AppColors c) {
     const r12 = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)));

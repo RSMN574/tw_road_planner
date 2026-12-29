@@ -7,6 +7,8 @@ import '../../state/panels.dart';
 import '../../theme/app_theme.dart';
 import '../format.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
+import '../widgets/tw_icon.dart';
 
 class PlaceView extends StatelessWidget {
   const PlaceView(this.panel, {super.key});
@@ -22,21 +24,28 @@ class PlaceView extends StatelessWidget {
         subtitle: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (p.kind != null) Text(p.kind!),
           if (d != null) Text('直線 ${fmtDist(d)}'),
-          if (p.open == 'open') Tag(p.openText ?? '營業中', color: colors.live, icon: Icons.schedule),
-          if (p.open == 'closed') Tag(p.openText ?? '休息中', color: Theme.of(context).colorScheme.error, icon: Icons.schedule),
+          if (p.open == 'open') Tag(p.openText ?? '營業中', color: colors.live, icon: 'clock'),
+          if (p.open == 'closed') Tag(p.openText ?? '休息中', color: Theme.of(context).colorScheme.error, icon: 'clock'),
         ]),
       ),
       footer: Row(children: [
-        Expanded(child: FilledButton.icon(onPressed: () => app.push(PlanPanel(app, to: p)), icon: const Icon(Icons.directions), label: const Text('規劃路線'))),
+        Expanded(child: FilledButton.icon(onPressed: () => app.push(PlanPanel(app, to: p)), icon: const TwIcon('route'), label: const Text('規劃路線'))),
         const SizedBox(width: 8),
         IconButton.outlined(
           tooltip: set.isFavorite(p) ? '取消收藏' : '收藏', constraints: const BoxConstraints.tightFor(width: 48, height: 48), isSelected: set.isFavorite(p),
-          onPressed: () => set.toggleFavorite(p), icon: const Icon(Icons.star_border), selectedIcon: Icon(Icons.star, color: colors.slow),
+          onPressed: () => set.toggleFavorite(p), icon: const TwIcon('star'), selectedIcon: TwIcon('star', color: colors.slow, filled: true),
         ),
         const SizedBox(width: 8),
-        PopupMenuButton<String>(
-          tooltip: '更多',
-          onSelected: (v) {
+        IconButton(
+          tooltip: '更多', constraints: const BoxConstraints.tightFor(width: 48, height: 48), icon: const TwIcon('more'),
+          onPressed: () async {
+            final v = await showGlassSheet<String>(
+              context,
+              (c) => ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(c).bottom + 12), children: [
+                for (final (k, label, icon) in const [('from', '從這裡出發', 'from'), ('home', '設為家', 'home'), ('work', '設為公司', 'work')]) ListTile(leading: TwIcon(icon), title: Text(label), onTap: () => Navigator.pop(c, k)),
+              ]),
+            );
+            if (!context.mounted) return;
             switch (v) {
               case 'home':
                 set.setHome(p);
@@ -48,16 +57,14 @@ class PlaceView extends StatelessWidget {
                 app.push(PlanPanel(app, from: p, to: null));
             }
           },
-          itemBuilder: (_) => const [PopupMenuItem(value: 'from', child: Text('從這裡出發')), PopupMenuItem(value: 'home', child: Text('設為家')), PopupMenuItem(value: 'work', child: Text('設為公司'))],
-          child: const SizedBox.square(dimension: 48, child: Icon(Icons.more_vert)),
         ),
       ]),
       children: [
-        if (where != null) ListTile(leading: const Icon(Icons.place_outlined), title: Text(where)),
-        if (p.hours != null) ListTile(leading: const Icon(Icons.schedule), title: Text(p.hours == '24/7' ? '24 小時營業' : p.hours!), subtitle: const Text('營業時間來自 OpenStreetMap，可能過時')),
-        if (p.phone != null) ListTile(leading: const Icon(Icons.phone_outlined), title: Text(p.phone!), onTap: () => _open(context, Uri(scheme: 'tel', path: p.phone!.replaceAll(RegExp(r'[^\d+]'), '')))),
-        if (p.website != null && _web(p.website!) != null) ListTile(leading: const Icon(Icons.public), title: Text(_web(p.website!)!.host), onTap: () => _open(context, _web(p.website!)!)),
-        ListTile(leading: const Icon(Icons.my_location), title: Text('${p.at.lat.toStringAsFixed(5)}, ${p.at.lon.toStringAsFixed(5)}')),
+        if (where != null) ListTile(leading: const TwIcon('pin'), title: Text(where)),
+        if (p.hours != null) ListTile(leading: const TwIcon('clock'), title: Text(p.hours == '24/7' ? '24 小時營業' : p.hours!), subtitle: const Text('營業時間來自 OpenStreetMap，可能過時')),
+        if (p.phone != null) ListTile(leading: const TwIcon('phone'), title: Text(p.phone!), onTap: () => _open(context, Uri(scheme: 'tel', path: p.phone!.replaceAll(RegExp(r'[^\d+]'), '')))),
+        if (p.website != null && _web(p.website!) != null) ListTile(leading: const TwIcon('globe'), title: Text(_web(p.website!)!.host), onTap: () => _open(context, _web(p.website!)!)),
+        ListTile(leading: const TwIcon('locate'), title: Text('${p.at.lat.toStringAsFixed(5)}, ${p.at.lon.toStringAsFixed(5)}')),
       ],
     );
   }
@@ -91,7 +98,7 @@ class ResultsView extends StatelessWidget {
       children: [
         if (r.isLoading) LoadingView('正在找附近的${panel.label}…'),
         if (r.error != null) MessageView.error(r.error!, onRetry: panel.load),
-        if (r.value != null && list.isEmpty) MessageView(icon: Icons.search_off, text: '這附近沒有找到${panel.label}', detail: '移動地圖後再按一次，可以找別的地方'),
+        if (r.value != null && list.isEmpty) MessageView(icon: 'search', text: '這附近沒有找到${panel.label}', detail: '移動地圖後再按一次，可以找別的地方'),
         for (final p in list) PlaceTile(p, onTap: () => app.push(PlacePanel(app, p))),
       ],
     );
@@ -103,13 +110,13 @@ class PlaceTile extends StatelessWidget {
   final Place place;
   final VoidCallback onTap;
   final Widget? trailing;
-  final IconData? icon;
+  final String? icon;
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context), d = app.distanceTo(place.at), s = Theme.of(context).colorScheme;
-    final sub = [?place.kind, place.address ?? (place.nearRoad == null ? null : '靠近${place.nearRoad}')].whereType<String>().join('・');
+    final sub = [if (place.approx) '沒有這個門牌，這是最接近的', ?place.kind, place.address ?? (place.nearRoad == null ? null : '靠近${place.nearRoad}')].whereType<String>().join('・');
     return ListTile(
-      leading: CircleAvatar(backgroundColor: s.secondaryContainer, foregroundColor: s.onSecondaryContainer, child: Icon(icon ?? placeIcon(place.icon), size: 20)),
+      leading: CircleAvatar(backgroundColor: s.secondaryContainer, foregroundColor: s.onSecondaryContainer, child: TwIcon(icon ?? placeIcon(place.icon), size: 20)),
       title: Text(place.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: sub.isEmpty ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: trailing ?? (d == null ? null : Text(fmtDist(d))), onTap: onTap,
