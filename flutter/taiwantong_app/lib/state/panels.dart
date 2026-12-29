@@ -422,6 +422,7 @@ class NavPanel extends PanelModel {
   void hide() {
     app
       ..meIcon = 'me'
+      ..meBearing = null
       ..hideMe = false;
     unawaited(session.end());
   }
@@ -439,6 +440,7 @@ class NavPanel extends PanelModel {
   void _onSession() {
     if (disposed) return;
     if (_drawnRoute != session.routeVersion) _drawRoute();
+    app.meBearing = state.bearing;
     _drawDone();
     if (following) _follow();
     changed();
@@ -465,8 +467,8 @@ class NavPanel extends PanelModel {
     _lastT = f.timestamp;
     // 在路線上時用吸附後的位置與路段方向，箭頭才不會左右晃
     final on = state.status == NavStatus.navigating && state.snapped != null && (state.offsetM ?? 99) < 25, at = on ? state.snapped! : LatLon(f.lat, f.lon);
-    final cam = _camera.step(dt, speed: f.speed ?? 0, heading: on && (f.speed ?? 0) > 1 ? state.bearing : f.heading, accuracy: f.accuracy, state: state, aspect: h / w);
-    puckBearing = _camera.headingUp ? 0 : f.heading ?? 0;
+    final cam = _camera.step(dt, speed: f.speed ?? 0, heading: on && (f.speed ?? 0) > 1 ? state.bearing : f.heading, routeBearing: state.bearing, accuracy: f.accuracy, state: state, aspect: h / w);
+    puckBearing = _camera.headingUp ? 0 : f.heading ?? state.bearing ?? 0;
     tilt = cam.tilt;
     // App 在背景或鎖定螢幕時不動地圖，省電
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;

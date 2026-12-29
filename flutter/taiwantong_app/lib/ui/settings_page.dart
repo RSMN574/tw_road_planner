@@ -9,20 +9,24 @@ import '../state/app_model.dart';
 import 'search_page.dart';
 import 'widgets/map_look.dart';
 import 'widgets/common.dart';
+import 'widgets/glass.dart';
+import 'widgets/tw_icon.dart';
 
 const appVersion = '1.0.0';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GlassPage(title: const Text('設定'), body: Builder(builder: _body));
+
+  Widget _body(BuildContext context) {
     final app = AppScope.of(context), s = app.settings, t = Theme.of(context);
     Widget head(String x) => Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 6), child: Semantics(header: true, child: Text(x, style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.primary, fontWeight: FontWeight.w700))));
     Widget saved(bool home) {
       final p = home ? s.home : s.work, name = home ? '家' : '公司';
       return ListTile(
-        leading: Icon(home ? Icons.home_outlined : Icons.work_outline), title: Text(name), subtitle: Text(p?.name ?? '尚未設定'),
-        trailing: p == null ? null : IconButton(tooltip: '清除$name', onPressed: () => home ? s.setHome(null) : s.setWork(null), icon: const Icon(Icons.close)),
+        leading: TwIcon(home ? 'home' : 'work'), title: Text(name), subtitle: Text(p?.name ?? '尚未設定'),
+        trailing: p == null ? null : IconButton(tooltip: '清除$name', onPressed: () => home ? s.setHome(null) : s.setWork(null), icon: const TwIcon('close')),
         onTap: () async {
           final v = await pickPlace(context, title: '設定「$name」的位置');
           if (v != null) home ? s.setHome(v) : s.setWork(v);
@@ -30,36 +34,39 @@ class SettingsPage extends StatelessWidget {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('設定')),
-      body: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+    const pad = EdgeInsets.all(12);
+    return ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
         head('外觀'),
+        GlassGroup(children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: pad,
           child: SegmentedButton<ThemeMode>(
             segments: const [ButtonSegment(value: ThemeMode.system, label: Text('跟隨系統')), ButtonSegment(value: ThemeMode.light, label: Text('淺色')), ButtonSegment(value: ThemeMode.dark, label: Text('深色'))],
             selected: {s.themeMode}, showSelectedIcon: false, onSelectionChanged: (v) => s.setTheme(v.first),
           ),
         ),
+        SwitchListTile(value: s.glass, onChanged: s.setGlass, title: const Text('玻璃效果'), subtitle: const Text('面板與頁面半透明；畫面不順或想省電時可關閉')),
+        ]),
         head('地圖樣式'),
-        MapStylePicker(settings: s),
+        GlassGroup(padding: pad, children: [MapStylePicker(settings: s)]),
         head('標記外形'),
-        MarkerShapePicker(settings: s),
+        GlassGroup(padding: pad, children: [MarkerShapePicker(settings: s)]),
         head('導航'),
+        GlassGroup(children: [
         VehiclePicker(settings: s),
-        SwitchListTile(value: s.glass, onChanged: s.setGlass, title: const Text('玻璃效果'), subtitle: const Text('導航卡片半透明；畫面不順或想省電時可關閉')),
         SwitchListTile(value: s.voice, onChanged: s.setVoice, title: const Text('語音播報'), subtitle: Text(app.voice.unavailable ?? '使用手機內建的中文語音')),
-        ListTile(enabled: s.voice, title: const Text('試聽'), leading: const Icon(Icons.volume_up_outlined), onTap: () => app.voice.say(const Announcement('前方200公尺，右轉，進入臺灣大道', 3, 'test'), force: true)),
+        ListTile(enabled: s.voice, title: const Text('試聽'), leading: const TwIcon('volume'), onTap: () => app.voice.say(const Announcement('前方200公尺，右轉，進入臺灣大道', 3, 'test'), force: true)),
         SwitchListTile(value: s.headingUp, onChanged: s.setHeadingUp, title: const Text('車頭朝上'), subtitle: const Text('關閉時固定北方朝上')),
         SwitchListTile(value: s.tilt, onChanged: s.headingUp ? s.setTilt : null, title: const Text('行駛時傾斜地圖')),
+        ]),
         head('常用地點'),
-        saved(true),
-        saved(false),
+        GlassGroup(children: [saved(true), saved(false)]),
         head('其他'),
-        ListTile(leading: const Icon(Icons.dns_outlined), title: const Text('伺服器'), subtitle: Text(s.server), onTap: () => showDialog<void>(context: context, builder: (_) => _ServerDialog(s))),
-        ListTile(leading: const Icon(Icons.info_outline), title: const Text('關於台灣通'), onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppScope(model: app, child: const AboutPage())))),
-      ]),
-    );
+        GlassGroup(children: [
+        ListTile(leading: const TwIcon('server'), title: const Text('伺服器'), subtitle: Text(s.server), onTap: () => showGlassDialog<void>(context, (_) => _ServerDialog(s))),
+        ListTile(leading: const TwIcon('info'), title: const Text('關於台灣通'), onTap: () => Navigator.of(context).push(GlassPage.route<void>(context, const AboutPage()))),
+        ]),
+      ]);
   }
 }
 
@@ -102,8 +109,8 @@ class _ServerDialogState extends State<_ServerDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('伺服器網址'),
+  Widget build(BuildContext context) => GlassDialog(
+        title: '伺服器網址',
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           TextField(controller: _text, keyboardType: TextInputType.url, autocorrect: false, enabled: !_busy, decoration: InputDecoration(errorText: _error, errorMaxLines: 3, hintText: defaultServer)),
           const SizedBox(height: 8),
@@ -120,24 +127,26 @@ class _ServerDialogState extends State<_ServerDialog> {
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GlassPage(title: const Text('關於台灣通'), body: Builder(builder: _body));
+
+  Widget _body(BuildContext context) {
     final app = AppScope.of(context), h = app.health, osm = h?['osm'] as Map?;
     String day(Object? iso) => iso == null ? '不明' : '$iso'.split('T').first;
-    return Scaffold(
-      appBar: AppBar(title: const Text('關於台灣通')),
-      body: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+    return ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+        GlassGroup(children: [
         const ListTile(title: Text('App 版本'), trailing: Text(appVersion)),
         ListTile(title: const Text('伺服器版本'), trailing: Text(h == null ? '未連線' : '${h['version'] ?? '不明'}')),
         ListTile(title: const Text('地圖資料日期'), trailing: Text(h == null ? '未連線' : day(osm?['dataTimestamp']))),
         const Divider(),
-        ListTile(title: const Text('地圖與地點'), subtitle: const Text('© OpenStreetMap contributors（ODbL）'), trailing: const Icon(Icons.open_in_new, size: 18), onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication)),
+        ListTile(title: const Text('地圖與地點'), subtitle: const Text('© OpenStreetMap contributors（ODbL）'), trailing: const TwIcon('external', size: 18), onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication)),
         const ListTile(title: Text('大眾運輸與即時路況'), subtitle: Text('交通部 TDX 運輸資料流通服務')),
-        const Divider(),
+        ]),
+        GlassGroup(children: [
         const ListTile(title: Text('你的資料'), subtitle: Text('常用地點、收藏與最近搜尋只存在這支手機。規劃路線與搜尋時，起終點、目前位置與關鍵字會傳到上面設定的伺服器。')),
         const ListTile(title: Text('提醒'), subtitle: Text('標示「推估」的時間與速限可能和現場不同，請以現場標誌與號誌為準。')),
-        ListTile(title: const Text('開放原始碼授權'), trailing: const Icon(Icons.chevron_right), onTap: () => showLicensePage(context: context, applicationName: '台灣通', applicationVersion: appVersion)),
-        if (app.server == ServerState.outdated) MessageView(icon: Icons.cloud_off, text: app.serverMessage),
-      ]),
-    );
+        ListTile(title: const Text('開放原始碼授權'), trailing: const TwIcon('next'), onTap: () => showLicensePage(context: context, applicationName: '台灣通', applicationVersion: appVersion)),
+        ]),
+        if (app.server == ServerState.outdated) MessageView(icon: 'offline', text: app.serverMessage),
+      ]);
   }
 }

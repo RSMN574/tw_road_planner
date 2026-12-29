@@ -8,13 +8,15 @@ import '../../theme/app_theme.dart';
 import '../format.dart';
 import '../search_page.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 import '../widgets/maneuver.dart';
 import 'bus_panels.dart';
+import '../widgets/tw_icon.dart';
 
-const travelModes = [('car', '開車', Icons.directions_car), ('moto', '機車', Icons.two_wheeler), ('heavy', '重機', Icons.sports_motorsports), ('transit', '大眾運輸', Icons.directions_transit), ('bike', '單車', Icons.pedal_bike), ('walk', '步行', Icons.directions_walk)];
+const travelModes = [('car', '開車', 'car'), ('moto', '機車', 'moto'), ('heavy', '重機', 'heavy'), ('transit', '大眾運輸', 'transit'), ('bike', '單車', 'bike'), ('walk', '步行', 'walk')];
 
-IconData legIcon(String type) => switch (type) {
-      'BUS_RIDE' => Icons.directions_bus, 'METRO_RIDE' => Icons.subway, 'LIGHT_RAIL_RIDE' => Icons.tram, 'TRAIN_RIDE' => Icons.train, 'THSR_RIDE' => Icons.directions_railway, 'BIKE_RIDE' => Icons.pedal_bike, 'WAIT' => Icons.hourglass_empty, 'TRANSFER' => Icons.transfer_within_a_station, _ => Icons.directions_walk,
+String legIcon(String type) => switch (type) {
+      'BUS_RIDE' => 'bus', 'METRO_RIDE' => 'metro', 'LIGHT_RAIL_RIDE' => 'tram', 'TRAIN_RIDE' => 'train', 'THSR_RIDE' => 'hsr', 'BIKE_RIDE' => 'bike', 'WAIT' => 'clock', 'TRANSFER' => 'swap', _ => 'walk',
     };
 Color legColor(String type) => Color(int.parse((legColors[type] ?? '#64748b').substring(1), radix: 16) | 0xff000000);
 const _tags = {'recommended': '建議', 'fastest': '最快', 'fewestTransfers': '最少轉乘', 'leastWalking': '最少步行', 'cheapest': '最便宜', 'bike': '含 YouBike', 'later': '下一班'};
@@ -47,12 +49,12 @@ class PlanView extends StatelessWidget {
     final r = panel.route;
     if (r == null || panel.to == null) return null;
     if (!panel.fromHere) {
-      return FilledButton.icon(onPressed: () => panel.setEnds(fromHere: true), icon: const Icon(Icons.my_location), label: const Text('改從目前位置出發，才能導航'));
+      return FilledButton.icon(onPressed: () => panel.setEnds(fromHere: true), icon: const TwIcon('locate'), label: const Text('改從目前位置出發，才能導航'));
     }
     return FilledButton.icon(
       onPressed: () => startNavigation(context, app, r, panel.to!, panel.mode),
       onLongPress: _debugSimulate ? () => app.push(NavPanel(app, route: r, to: panel.to!, mode: panel.mode, simulate: true)) : null,
-      icon: const Icon(Icons.navigation), label: const Text('開始導航'),
+      icon: const TwIcon('north'), label: const Text('開始導航'),
     );
   }
 
@@ -63,10 +65,10 @@ class PlanView extends StatelessWidget {
   }
 
   List<Widget> _body(BuildContext context, AppModel app) {
-    if (panel.to == null) return const [MessageView(icon: Icons.flag_outlined, text: '選一個目的地')];
+    if (panel.to == null) return const [MessageView(icon: 'flag', text: '選一個目的地')];
     if (panel.needsLocation) {
       final p = app.location.problem;
-      return [MessageView(icon: Icons.location_off, text: p?.message ?? '還沒有取得目前位置', detail: '也可以在上方改選起點', action: p?.action ?? '重試', onAction: () => p == null ? panel.plan() : app.location.resolveProblem().then((_) => panel.plan()))];
+      return [MessageView(icon: 'nolocate', text: p?.message ?? '還沒有取得目前位置', detail: '也可以在上方改選起點', action: p?.action ?? '重試', onAction: () => p == null ? panel.plan() : app.location.resolveProblem().then((_) => panel.plan()))];
     }
     return panel.isTransit ? _transit(context, app) : _routes(context);
   }
@@ -76,7 +78,7 @@ class PlanView extends StatelessWidget {
     final l = panel.routes, v = l?.value, t = Theme.of(context);
     if (l == null || l.isLoading) return const [LoadingView('正在規劃路線…')];
     if (l.error != null) return [MessageView.error(l.error!, onRetry: panel.plan)];
-    if (v!.routes.isEmpty) return const [MessageView(icon: Icons.wrong_location_outlined, text: '找不到可以走的路線', detail: '起點或終點附近可能沒有這種交通方式能走的路')];
+    if (v!.routes.isEmpty) return const [MessageView(icon: 'route', text: '找不到可以走的路線', detail: '起點或終點附近可能沒有這種交通方式能走的路')];
     final r = panel.route!;
     return [
       for (final (i, x) in v.routes.indexed) _RouteCard(x, mode: panel.mode, selected: i == panel.selected, onTap: () => panel.select(i)),
@@ -92,11 +94,11 @@ class PlanView extends StatelessWidget {
     if (l.error?.code == 'TRANSIT_LOADING') return const [LoadingView('伺服器正在載入大眾運輸資料，約需 1～2 分鐘，完成後會自動顯示')];
     if (l.error != null) return [MessageView.error(l.error!, onRetry: panel.plan)];
     return [
-      if (v!.itineraries.isEmpty) MessageView(icon: Icons.directions_transit, text: '找不到大眾運輸方案', detail: v.notes.isEmpty ? '這個時間之後可能沒有班次，或附近沒有車站' : v.notes.join('\n')),
-      if (v.walkOnlyM != null && v.walkOnlyS != null) ListTile(leading: const Icon(Icons.directions_walk), title: Text('全程步行約 ${fmtDuration(v.walkOnlyS!)}'), subtitle: Text(fmtDist(v.walkOnlyM!)), onTap: () => panel.setMode('walk')),
+      if (v!.itineraries.isEmpty) MessageView(icon: 'transit', text: '找不到大眾運輸方案', detail: v.notes.isEmpty ? '這個時間之後可能沒有班次，或附近沒有車站' : v.notes.join('\n')),
+      if (v.walkOnlyM != null && v.walkOnlyS != null) ListTile(leading: const TwIcon('walk'), title: Text('全程步行約 ${fmtDuration(v.walkOnlyS!)}'), subtitle: Text(fmtDist(v.walkOnlyM!)), onTap: () => panel.setMode('walk')),
       if (v.bikeOnly case final b?)
         ListTile(
-          leading: const Icon(Icons.pedal_bike), title: Text('全程 YouBike 約 ${fmtDuration(b.durationS)}'),
+          leading: const TwIcon('bike'), title: Text('全程 YouBike 約 ${fmtDuration(b.durationS)}'),
           subtitle: Text(['${b.from.name} → ${b.to.name}', '騎 ${fmtDist(b.distanceM)}、走 ${fmtDist(b.walkM)}', ?bikeLiveText(b.live)].join('\n')),
         ),
       if (v.itineraries.isNotEmpty) for (final n in v.notes) Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(n, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant))),
@@ -142,30 +144,32 @@ class _Ends extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context), s = Theme.of(context).colorScheme;
-    Widget row(String label, String text, IconData icon, Color color, bool isFrom) => InkWell(
+    Widget row(String label, String text, String icon, Color color, bool isFrom) => InkWell(
           borderRadius: BorderRadius.circular(10), onTap: () => _pick(context, isFrom: isFrom),
           child: Semantics(
             button: true, label: label,
             child: Container(
               height: 48, padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(children: [Icon(icon, size: 18, color: color), const SizedBox(width: 10), Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)))]),
+              child: Row(children: [TwIcon(icon, size: 18, color: color), const SizedBox(width: 10), Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)))]),
             ),
           ),
         );
-    return Material(
-      color: s.surface, elevation: 4,
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: PlanView.cardHeight,
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+        child: Glass(
+          sheet: true,
+          child: SizedBox(
+          height: PlanView.cardHeight - 12,
           child: Column(children: [
             Row(children: [
-              IconButton(tooltip: '返回', onPressed: app.pop, icon: const Icon(Icons.arrow_back)),
+              IconButton(tooltip: '返回', onPressed: app.pop, icon: const TwIcon('back')),
               Expanded(
                 child: Column(children: [
-                  row('起點', panel.from?.name ?? '目前位置', panel.fromHere ? Icons.my_location : Icons.trip_origin, const Color(0xff16803c), true),
+                  row('起點', panel.from?.name ?? '目前位置', panel.fromHere ? 'locate' : 'from', const Color(0xff16803c), true),
                   Divider(color: s.outlineVariant, indent: 38),
-                  row('目的地', panel.to?.name ?? '選擇目的地', Icons.place, const Color(0xffd32f2f), false),
+                  row('目的地', panel.to?.name ?? '選擇目的地', 'pin', const Color(0xffd32f2f), false),
                 ]),
               ),
               IconButton(
@@ -173,7 +177,7 @@ class _Ends extends StatelessWidget {
                 onPressed: panel.to == null ? null : () {
                   if (!panel.swap()) showMessage(context, '還沒有取得目前位置，無法對調');
                 },
-                icon: const Icon(Icons.swap_vert),
+                icon: const TwIcon('swap'),
               ),
             ]),
             const Spacer(),
@@ -184,13 +188,14 @@ class _Ends extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      avatar: Icon(icon, size: 18, color: panel.mode == k ? s.onPrimaryContainer : s.onSurfaceVariant), label: Text(label), selected: panel.mode == k, showCheckmark: false, selectedColor: s.primaryContainer,
+                      avatar: TwIcon(icon, size: 18, color: panel.mode == k ? s.onPrimaryContainer : s.onSurfaceVariant), label: Text(label), selected: panel.mode == k, showCheckmark: false, selectedColor: s.primaryContainer,
                       materialTapTargetSize: MaterialTapTargetSize.padded, onSelected: (_) => panel.setMode(k),
                     ),
                   ),
               ]),
             ),
           ]),
+          ),
         ),
       ),
     );
@@ -214,9 +219,9 @@ class _RouteCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
         child: Material(
           color: selected ? s.primaryContainer.withValues(alpha: 0.55) : s.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: selected ? s.primary : s.outlineVariant, width: selected ? 2 : 1)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: selected ? s.primary : s.outlineVariant, width: selected ? 2 : 1)),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14), onTap: onTap,
+            borderRadius: BorderRadius.circular(20), onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -234,11 +239,11 @@ class _RouteCard extends StatelessWidget {
                 ].join('・'), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
                 const SizedBox(height: 8),
                 Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (r.flowKnownM > 0) Tag('含即時路況', color: c.live, icon: Icons.sensors) else Tag(switch (mode) { 'car' || 'moto' || 'heavy' => '依速限推估，未含路況', 'bike' => '依騎乘速度推估', _ => '依步行速度推估' }, color: c.estimate),
-                  if (closed > 0) Tag('封閉路段 ${fmtDist(closed)}', color: c.jam, icon: Icons.block),
-                  if (jam > 100) Tag('壅塞 ${fmtDist(jam)}', color: c.jam, icon: Icons.traffic),
+                  if (r.flowKnownM > 0) Tag('含即時路況', color: c.live, icon: 'live') else Tag(switch (mode) { 'car' || 'moto' || 'heavy' => '依速限推估，未含路況', 'bike' => '依騎乘速度推估', _ => '依步行速度推估' }, color: c.estimate),
+                  if (closed > 0) Tag('封閉路段 ${fmtDist(closed)}', color: c.jam, icon: 'block'),
+                  if (jam > 100) Tag('壅塞 ${fmtDist(jam)}', color: c.jam, icon: 'light'),
                   if (slow > 300) Tag('車多 ${fmtDist(slow)}', color: c.slow),
-                  if (r.events.isNotEmpty) Tag('${r.events.length} 件道路事件', color: c.slow, icon: Icons.warning_amber),
+                  if (r.events.isNotEmpty) Tag('${r.events.length} 件道路事件', color: c.slow, icon: 'warn'),
                 ]),
               ]),
             ),
@@ -278,7 +283,7 @@ class _TransitOptions extends StatelessWidget {
       height: 56,
       child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
         InputChip(
-          avatar: const Icon(Icons.schedule, size: 18), label: Text(d == null ? '現在出發' : '${d.month}/${d.day} ${two(d.hour)}:${two(d.minute)} 出發'), onPressed: () => _time(context),
+          avatar: const TwIcon('clock', size: 18), label: Text(d == null ? '現在出發' : '${d.month}/${d.day} ${two(d.hour)}:${two(d.minute)} 出發'), onPressed: () => _time(context),
           onDeleted: d == null ? null : () => panel.setDepart(null), deleteButtonTooltipMessage: '改回現在出發', materialTapTargetSize: MaterialTapTargetSize.padded,
         ),
         for (final e in transitModes.entries)
@@ -298,9 +303,9 @@ class _ItineraryCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
       child: Material(
-        color: s.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: s.outlineVariant)),
+        color: s.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: s.outlineVariant)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14), onTap: onTap,
+          borderRadius: BorderRadius.circular(20), onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -310,7 +315,7 @@ class _ItineraryCard extends StatelessWidget {
               ]),
               const SizedBox(height: 8),
               Wrap(spacing: 4, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                for (final (i, l) in rides.indexed) ...[if (i > 0) Icon(Icons.chevron_right, size: 18, color: s.onSurfaceVariant), LineBadge(l)],
+                for (final (i, l) in rides.indexed) ...[if (i > 0) TwIcon('next', size: 18, color: s.onSurfaceVariant), LineBadge(l)],
               ]),
               const SizedBox(height: 8),
               Text([
@@ -335,7 +340,7 @@ class LineBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: legColor(l.type), borderRadius: BorderRadius.circular(8)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(legIcon(l.type), size: 16, color: Colors.white),
+          TwIcon(legIcon(l.type), size: 16, color: Colors.white),
           const SizedBox(width: 5),
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 150), child: Text(shortLine(l), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
         ]),
@@ -362,7 +367,7 @@ class ItineraryView extends StatelessWidget {
       ),
       children: [
         for (final (i, l) in it.legs.indexed) _LegTile(l, panel: panel, first: i == 0, last: i == it.legs.length - 1),
-        for (final n in it.notes) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.info_outline, size: 18, color: AppColors.of(context).estimate), const SizedBox(width: 8), Expanded(child: Text(n, style: t.textTheme.bodyMedium))])),
+        for (final n in it.notes) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [TwIcon('info', size: 18, color: AppColors.of(context).estimate), const SizedBox(width: 8), Expanded(child: Text(n, style: t.textTheme.bodyMedium))])),
         Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: Text(tdxCredit, style: t.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant))),
       ],
     );
@@ -406,7 +411,7 @@ class _LegTile extends StatelessWidget {
           Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Text('${l.stops} 站・${fmtDuration(l.durationS)}${l.fare != null ? '・${l.fare} 元' : ''}', style: muted),
             if (l.estimated) Tag('推估', color: c.estimate) else const Tag('時刻表'),
-            if (l.delayMin > 0) Tag('誤點 ${l.delayMin} 分', color: c.jam, icon: Icons.sensors),
+            if (l.delayMin > 0) Tag('誤點 ${l.delayMin} 分', color: c.jam, icon: 'live'),
           ]),
           if (l.headwayS != null && l.timingKind == 'frequency') Text('約 ${(l.headwayS!.$1 / 60).round()}～${(l.headwayS!.$2 / 60).round()} 分一班', style: muted),
           if (l.straightLine) Text('地圖上以站與站之間的直線表示', style: muted),
@@ -418,7 +423,7 @@ class _LegTile extends StatelessWidget {
               ]),
             ),
           if (l.isBus && l.from.uid != null && l.from.at != null)
-            TextButton.icon(style: TextButton.styleFrom(padding: EdgeInsets.zero), onPressed: () => app.push(StopPanel(app, uid: l.from.uid!, name: l.from.name, at: l.from.at!)), icon: const Icon(Icons.sensors, size: 18), label: const Text('看上車站的即時到站')),
+            TextButton.icon(style: TextButton.styleFrom(padding: EdgeInsets.zero), onPressed: () => app.push(StopPanel(app, uid: l.from.uid!, name: l.from.name, at: l.from.at!)), icon: const TwIcon('live', size: 18), label: const Text('看上車站的即時到站')),
         ],
     };
     return InkWell(
@@ -431,7 +436,7 @@ class _LegTile extends StatelessWidget {
               width: 28,
               child: Column(children: [
                 const SizedBox(height: 8),
-                Icon(legIcon(l.type), size: 22, color: l.isRide ? color : s.onSurfaceVariant),
+                TwIcon(legIcon(l.type), size: 22, color: l.isRide ? color : s.onSurfaceVariant),
                 const SizedBox(height: 4),
                 if (!last) Expanded(child: Container(width: l.isRide ? 5 : 2, decoration: BoxDecoration(color: l.isRide ? color : s.outlineVariant, borderRadius: BorderRadius.circular(3)))),
               ]),

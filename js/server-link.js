@@ -14,8 +14,8 @@ async function waitOsm(fetchImpl, tries = 60) {
   for (let i = 0; i < tries; i++) {
     await new Promise(r => setTimeout(r, 3000));
     const h = await detectServer(fetchImpl); if (!h || !h.osm) return;
-    if (h.osm.loaded) { osmAttach(h.osm); setStat(`🖥 已連線伺服器 v${esc(h.version)}<br>全台 OSM 道路圖 ✓`); return; }
-    if (!h.osm.loading) { setStat(`🖥 已連線伺服器 v${esc(h.version)}<br>⚠ 伺服器沒有載入全台 OSM 道路圖：${esc(h.osm.reason || '')}`); return; }
+    if (h.osm.loaded) { osmAttach(h.osm); setStat(`已連線伺服器 v${esc(h.version)}<br>全台 OSM 道路圖已就緒`); return; }
+    if (!h.osm.loading) { setStat(`已連線伺服器 v${esc(h.version)}<br>伺服器沒有載入全台 OSM 道路圖：${esc(h.osm.reason || '')}`); return; }
   }
 }
 export async function linkServer(fetchImpl = fetch) {
@@ -25,8 +25,8 @@ export async function linkServer(fetchImpl = fetch) {
     return null;
   }
   State.server = h;
-  if (h.osm && h.osm.loaded) { osmAttach(h.osm); setStat(`🖥 已連線伺服器 v${esc(h.version)}<br>全台 OSM 道路圖 ✓（${(h.osm.vertices || 0).toLocaleString()} 個路口／端點）`); }
-  else if (h.osm && h.osm.loading) { setStat(`🖥 已連線伺服器 v${esc(h.version)}<br>全台 OSM 道路圖載入中…`); waitOsm(fetchImpl); }
-  else setStat(`🖥 已連線伺服器 v${esc(h.version)}<br>⚠ 伺服器沒有載入全台 OSM 道路圖${h.osm && h.osm.reason ? '：' + esc(h.osm.reason) : ''}`);
+  if (h.osm && h.osm.loaded) { osmAttach(h.osm); setStat(`已連線伺服器 v${esc(h.version)}<br>全台 OSM 道路圖已就緒（${(h.osm.vertices || 0).toLocaleString()} 個路口／端點）`); }
+  else if (h.osm && h.osm.loading) { setStat(`已連線伺服器 v${esc(h.version)}<br>全台 OSM 道路圖載入中…`); waitOsm(fetchImpl); }
+  else setStat(`已連線伺服器 v${esc(h.version)}<br>伺服器沒有載入全台 OSM 道路圖${h.osm && h.osm.reason ? '：' + esc(h.osm.reason) : ''}`);
   return h;
 }

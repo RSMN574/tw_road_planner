@@ -47,4 +47,16 @@ t('玻璃底色：底下是全白或全黑的地圖時，文字對比都有 4.5:
     assert.ok(c >= 4.5, `${fg}／${bg} 在${m ? '白' : '黑'}底只有 ${c.toFixed(2)}`);
   }
 });
+t('面板玻璃：最不利的地圖與卡片底色上，文字與狀態色都有 4.5:1', () => {
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8'), at = css.indexOf('全部頁面的液態玻璃'), part = css.slice(at); assert.ok(at > 0);
+  const parse = s => { s = s.trim(); if (s[0] === '#') { const h = s.length === 4 ? [...s.slice(1)].map(c => c + c).join('') : s.slice(1); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)).concat(1); } const n = s.match(/[\d.]+/g).map(Number); return n.length === 3 ? [...n, 1] : n; };
+  const over = (f, b) => f.slice(0, 3).map((v, i) => v * f[3] + b[i] * (1 - f[3])), lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const all = (src, k) => [...src.matchAll(new RegExp(`--${k}: ([^;]+);`, 'g'))].map(m => m[1]).filter(v => /^(#|rgba)/.test(v)), sheets = all(part, 'lg-sheet'), inks = ['lg-ink', 'lg-ink-2'].map(k => all(css, k));
+  assert.equal(sheets.length, 2, '淺色、深色各一個面板底色');
+  for (const dark of [0, 1]) for (const map of [0, 255]) {
+    const sheet = over(parse(sheets[dark]), [map, map, map]), bgs = { 面板: sheet }; for (const k of ['c-surface-2', 'c-surface-solid', 'c-primary-tint']) bgs[k] = over(parse(all(part, k)[dark]), sheet);
+    const fgs = { ink: inks[0][dark], ink2: inks[1][dark] }; for (const k of ['c-text-3', 'c-primary', 'c-good', 'c-slow', 'c-jam']) fgs[k] = all(part, k)[dark];
+    for (const [f, fv] of Object.entries(fgs)) for (const [b, bv] of Object.entries(bgs)) { const [x, y] = [lum(parse(fv).slice(0, 3)), lum(bv)].sort((p, q) => q - p), c = (x + 0.05) / (y + 0.05); assert.ok(c >= 4.5, `${dark ? '深' : '淺'}色 ${f}／${b} 在${map ? '白' : '黑'}底只有 ${c.toFixed(2)}`); }
+  }
+});
 console.log(`車道級導航：${n} 項通過`);

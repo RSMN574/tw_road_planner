@@ -99,6 +99,7 @@ flowchart LR
 | `osm:poi` | PBF → `osm-poi.json.gz`（v1.22.2 起格式版本 2，多了料理類型 `cuis`） | 5.7 MB；約 20 萬筆 |
 | `osm:speedlimits` | PBF → `speed-extra.json`（時段、可變、依標誌登錄的速限） | 29 KB；11 秒 |
 | `osm:lanes` | PBF → `lanes-extra.json`（車道箭頭、方向車道數、機車與公車車道） | 24 秒 |
+| `osm:roads` | PBF＋道路圖 → `roads.twrix`（路名、路口、門牌）、`signs-extra.json`（出口與方向） | 76 秒，84 MB |
 | `lookup:sync` | 地點＋路名 → MySQL `bp_poi`、`bp_poi_suffix`、`bp_road`、`bp_road_suffix`、`bp_meta`（選用） | 1～2 分鐘；字尾約 211 萬列 |
 
 `data/osm/graph/current.json` 指向目前使用的版本資料夾；重建時寫新資料夾，舊的保留（可回復）。
@@ -527,6 +528,7 @@ flowchart LR
 | `GET /api/v1/health` | 狀態、版本、OSM、TDX、計算執行緒、快取、即時資料統計 |
 | `GET|POST /api/v1/osm/route` | 道路路線（mode、via、depart、heading、alternatives、events、traffic、conditional） |
 | `GET /api/v1/osm/nearest`、`/osm/search` | 最近道路（含兩方向速限）、路名 |
+| `GET /api/v1/osm/road` | `name`、`area`、`near`：一條路的路口與門牌範圍（v1.28） |
 | `GET /api/v1/osm/tiles/{z}/{x}/{y}.json`、`/osm/buildings/…` | 圖磚 |
 | `GET /api/v1/transit/plan`、`/transit/status` | 大眾運輸規劃、資料狀態 |
 | `GET /api/v1/transit/stops`、`/transit/stop`、`/transit/vehicles` | 公車站牌、即時到站、車輛位置 |

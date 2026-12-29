@@ -6,6 +6,7 @@ import '../../map/map_icons.dart';
 import '../../map/map_palettes.g.dart';
 import '../../map/map_style.dart';
 import '../../map/vehicles.g.dart';
+import 'tw_icon.dart';
 
 Color _c(String hex) => Color(int.parse(hex.substring(1), radix: 16) | 0xff000000);
 
@@ -41,9 +42,9 @@ class VehiclePicker extends StatelessWidget {
     final now = vehicleArt.containsKey(settings.navVehicle) ? settings.navVehicle : 'auto';
     Widget item(String k, String label, Widget child) => Padding(padding: const EdgeInsets.only(right: 8), child: SizedBox(width: 92, child: _Option(label: label, selected: now == k, onTap: () => settings.setNavVehicle(k), child: Center(child: child))));
     return SingleChildScrollView(
-      scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+      scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(12, 12, 4, 8),
       child: Row(children: [
-        item('auto', '依交通方式', const Icon(Icons.swap_horiz_rounded, size: 32)),
+        item('auto', '依交通方式', const TwIcon('swap', size: 32)),
         for (final MapEntry(key: k, value: v) in vehicleArt.entries) item(k, v.label, CustomPaint(size: const Size(46, 46), painter: _Vehicle(k))),
       ]),
     );
@@ -63,13 +64,10 @@ class _Grid extends StatelessWidget {
   const _Grid({required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: LayoutBuilder(builder: (_, box) {
-          final n = (box.maxWidth / 130).floor().clamp(3, 6), w = (box.maxWidth - 8 * (n - 1)) / n;
-          return Wrap(spacing: 8, runSpacing: 8, children: [for (final c in children) SizedBox(width: w, child: c)]);
-        }),
-      );
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final n = (box.maxWidth / 130).floor().clamp(3, 6), w = (box.maxWidth - 8 * (n - 1)) / n;
+        return Wrap(spacing: 8, runSpacing: 8, children: [for (final c in children) SizedBox(width: w, child: c)]);
+      });
 }
 
 class _Option extends StatelessWidget {

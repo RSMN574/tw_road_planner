@@ -8,7 +8,7 @@ import { MAP_STYLES } from '../js/map-styles.js';
 import { MARKER_PRESETS, markerGlyphName } from '../js/map-markers.js';
 import { LANE_GLYPHS } from '../js/lanes.js';
 import { VEHICLE_ICONS, VEHICLE_INK } from '../js/vehicle-icons.js';
-import { iconPath } from '../js/ui-icons.js';
+import { ICON_NAMES, iconPath } from '../js/ui-icons.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), read = f => readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n?/g, '\n');
 const A = '  /* @gen:map-styles（tools/gen-map-styles.mjs 產生，請改 js/map-styles.js、js/map-markers.js） */\n', Z = '  /* @end:map-styles */\n';
@@ -75,7 +75,42 @@ ${Object.entries(LANE_GLYPHS).map(([k, d]) => `  ${D(k)}: ${D(d)},`).join('\n')}
 };
 `;
 }
-export const OUTPUTS = { 'flutter/taiwantong_app/lib/map/vehicles.g.dart': dartVehicles, 'sdk/v1/maps.js': () => sdkSource(read('sdk/v1/maps.js')), 'flutter/taiwantong_app/lib/map/map_palettes.g.dart': dartSource };
+// ---- App：介面圖示（24×24 線條）。ui-icons.js 用了相對座標與圓弧，這裡換成絕對座標的 M L C Z，App 用同一個解析器
+export function absPath(d) {
+  const out = [], f = n => String(+n.toFixed(2)), put = (c, ...a) => out.push(c, ...a.map(f)); let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, c2 = null;
+  const ws = () => { while (i < d.length && /[\s,]/.test(d[i])) i++; }, num = () => { ws(); const m = /^[-+]?(?:\d+\.?\d*|\.\d+)/.exec(d.slice(i)); if (!m) throw new Error('路徑解析失敗：' + d + ' @' + i); i += m[0].length; return +m[0]; }, flag = () => { ws(); const c = d[i++]; if (c !== '0' && c !== '1') throw new Error('圓弧旗標錯誤：' + d); return +c; };
+  for (ws(); i < d.length; ws()) {
+    if (/[a-zA-Z]/.test(d[i])) cmd = d[i++]; else if (cmd === 'M') cmd = 'L'; else if (cmd === 'm') cmd = 'l';
+    const C = cmd.toUpperCase(), r = cmd !== C, last = c2; c2 = null; const X = v => (r ? x + v : v), Y = v => (r ? y + v : v);
+    if (C === 'Z') { out.push('Z'); x = sx; y = sy; } else if (C === 'M') { const a = X(num()), b = Y(num()); x = sx = a; y = sy = b; put('M', x, y); } else if (C === 'L') { const a = X(num()), b = Y(num()); x = a; y = b; put('L', x, y); } else if (C === 'H') { x = X(num()); put('L', x, y); } else if (C === 'V') { y = Y(num()); put('L', x, y); } else if (C === 'C') { const p = [X(num()), Y(num()), X(num()), Y(num()), X(num()), Y(num())]; put('C', ...p); c2 = [p[2], p[3]]; x = p[4]; y = p[5]; }
+    else if (C === 'S') { const p = [last ? 2 * x - last[0] : x, last ? 2 * y - last[1] : y, X(num()), Y(num()), X(num()), Y(num())]; put('C', ...p); c2 = [p[2], p[3]]; x = p[4]; y = p[5]; }
+    else if (C === 'A') { const rx = num(), ry = num(); num(); const la = flag(), sw = flag(), a = X(num()), b = Y(num()); for (const c of arcCurves(x, y, rx, ry, la, sw, a, b)) put('C', ...c); x = a; y = b; } else throw new Error('不支援的指令 ' + cmd + '：' + d);
+  }
+  return out.join(' ');
+}
+// 圓弧（不旋轉）→ 每 90° 一段三次曲線
+function arcCurves(x1, y1, rx, ry, large, sweep, x2, y2) {
+  if (!rx || !ry || (x1 === x2 && y1 === y2)) return []; const hx = (x1 - x2) / 2, hy = (y1 - y2) / 2, L = (hx / rx) ** 2 + (hy / ry) ** 2; if (L > 1) { rx *= Math.sqrt(L); ry *= Math.sqrt(L); }
+  const q = (hx / rx) ** 2 + (hy / ry) ** 2, k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, 1 / q - 1)), cx = k * rx * hy / ry + (x1 + x2) / 2, cy = -k * ry * hx / rx + (y1 + y2) / 2, a0 = Math.atan2((y1 - cy) / ry, (x1 - cx) / rx); let da = Math.atan2((y2 - cy) / ry, (x2 - cx) / rx) - a0;
+  if (sweep && da < 0) da += 2 * Math.PI; if (!sweep && da > 0) da -= 2 * Math.PI; const n = Math.max(1, Math.ceil(Math.abs(da) / (Math.PI / 2) - 1e-6)), s = da / n, t = 4 / 3 * Math.tan(s / 4), P = (a, m) => [cx + rx * (Math.cos(a) - m * Math.sin(a)), cy + ry * (Math.sin(a) + m * Math.cos(a))];
+  return Array.from({ length: n }, (_, j) => [...P(a0 + j * s, t), ...P(a0 + (j + 1) * s, -t), ...P(a0 + (j + 1) * s, 0)]);
+}
+export function dartGlyphs() {
+  return `// 自動產生，請勿手改：改 js/ui-icons.js 後執行 node tools/gen-map-styles.mjs
+// ignore_for_file: lines_longer_than_80_chars
+
+/// 介面圖示（24×24、線寬 2、圓端點），與網頁版 js/ui-icons.js 同一組。
+const uiGlyphs = <String, String>{
+${ICON_NAMES.map(k => `  ${D(k)}: ${D(absPath(iconPath(k)))},`).join('\n')}
+};
+
+/// 標記類別 → 圖案名稱；null＝白色圓點。
+const markerGlyphs = <String, String?>{
+${Object.keys(MARKER_PRESETS).map(k => { const g = markerGlyphName(k); return `  ${D(k)}: ${g ? D(g) : 'null'},`; }).join('\n')}
+};
+`;
+}
+export const OUTPUTS = { 'flutter/taiwantong_app/lib/map/glyphs.g.dart': dartGlyphs, 'flutter/taiwantong_app/lib/map/vehicles.g.dart': dartVehicles, 'sdk/v1/maps.js': () => sdkSource(read('sdk/v1/maps.js')), 'flutter/taiwantong_app/lib/map/map_palettes.g.dart': dartSource };
 export function outOfSync() { return Object.entries(OUTPUTS).filter(([f, make]) => !existsSync(path.join(ROOT, f)) || read(f) !== make()).map(([f]) => f); }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

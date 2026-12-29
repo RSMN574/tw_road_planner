@@ -402,7 +402,7 @@ void main() {
   testWidgets('設定頁：選地圖樣式與標記外形會記住', (t) async {
     phone(t);
     final app = await model((r) => ok({}));
-    await t.pumpWidget(MaterialApp(home: AppScope(model: app, child: const SettingsPage())));
+    await t.pumpWidget(MaterialApp(theme: AppTheme.light(), home: AppScope(model: app, child: const SettingsPage())));
     for (final label in ['復古', '圖釘']) {
       await t.scrollUntilVisible(find.text(label), 120, scrollable: find.byType(Scrollable).first);
       await t.pumpAndSettle();

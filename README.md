@@ -139,7 +139,7 @@ Caddy 會自動申請憑證，完成後開 `https://maps.example.com`。**不用
 |---|---|
 | `GET /api/v1/health` | 狀態、版本、OSM 道路圖資訊、TDX 是否設定（不含金鑰）、計算執行緒與快取統計 |
 | `GET\|POST /api/v1/osm/route?from=緯,經&to=緯,經&mode=car` | 道路路線（`mode`：car／heavy／moto／bike／walk；`via`、`depart`、`heading`、`alternatives`、`events=0`、`traffic=0`、`conditional`） |
-| `GET /api/v1/osm/nearest`、`GET /api/v1/osm/search?q=` | 最近道路、路名搜尋 |
+| `GET /api/v1/osm/nearest`、`GET /api/v1/osm/search?q=`、`GET /api/v1/osm/road?name=` | 最近道路；道路、路口、門牌搜尋；一條路的路口與門牌範圍 |
 | `GET /api/v1/osm/tiles/{z}/{x}/{y}.json`、`/api/v1/osm/buildings/{z}/{x}/{y}.json` | 地圖圖磚、建築 |
 | `GET /api/v1/transit/plan?from=&to=&depart=`、`GET /api/v1/transit/status` | 全台大眾運輸規劃、資料狀態 |
 | `GET /api/v1/poi/search｜nearby｜detail｜categories`、`GET /api/v1/poi/live?ids=` | 店家與停車／充電地點；即時剩餘車位、空槍 |
@@ -431,7 +431,7 @@ npm start                # 或 npm run server：啟動時在背景載入 OSM 圖
 |---|---|---|
 | GET／POST | `/api/v1/osm/route` | `from`、`to`（「緯度,經度」或 `{lat,lon}`）、`mode`（car／heavy／moto／bike／walk）、`alternatives`（預設 1：最快＋60 km 內的最短；0：只要最快；all：一定附最短）、`heading`（偏航重新規劃用，度）、`steps`（0＝不回逐步）。回傳 `routes[]`：`distanceM`、`durationS`（＝`driveS`＋`delayS`）、`geometry`（[經度, 緯度]）、`roads`、`ways`（每條 way 的長度、速限與來源）、`steps`（type：start／straight／slight／turn／sharp／uturn／ferry／arrive；`index` 指向 geometry）、`timing`（`segS`、`segCls`、`segKnown`、`segWay`、`delays`）、`ferries`、`warnings`、`snap`；`notes` |
 | GET | `/api/v1/osm/nearest` | `lat`、`lon`、`mode`、`radius`：最近道路的路名、類別、速限與來源、各運具通行狀態 |
-| GET | `/api/v1/osm/search` | `q`、`near`（緯度,經度）、`limit`：全台路名搜尋 |
+| GET | `/api/v1/osm/search` | `q`、`near`（緯度,經度）、`limit`：全台道路、路口、門牌搜尋（v1.28） |
 | GET | `/api/v1/osm/tiles/{z}/{x}/{y}.json` | 地圖圖磚：`v:2`、`bbox`、`extent`（4096）、`hw`、`names`、`roads`（[類別序號, 路名序號, 單行, 差值座標]）；Cache-Control 1 天、ETag、br／gzip；限流是一般 API 的 20 倍 |
 | GET | `/api/v1/osm/info` | 頂點、邊、資料時間、版本、地標表 |
 - 沒有 OSM 圖或 `OSM=0` 時這些 API 回 503 `OSM_NOT_LOADED`（其他功能照常）；`/api/v1/health` 多一個 `osm` 欄位（載入中為 `loading: true`）。錯誤碼：`BAD_COORD`、`BAD_MODE`、`BAD_PARAM`、`NO_NEARBY_ROAD`（422）、`NO_ROUTE`（404）、`NO_ROAD_NEARBY`（404）。回應的 `meta.osmVersion` 是圖檔版本；路線快取的鍵包含它，重建圖後不會拿到舊結果。
@@ -507,7 +507,7 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - **導航中**：主色轉向卡（自繪轉向圖示、距離、路名、接著）；接近轉彎（汽車 200 m、機車 150、自行車 80、步行 50）時放大；剩餘時間／距離／到達時刻；「結束」獨立，暫停、重複、語音收進「更多」。
 - **深色模式**：選單可選自動（跟隨系統；導航中依日出日落）、淺色、深色；地圖、建築、卡片都有各自的深色配色（不再反相）。
 - **車機模式**：橫向大螢幕觸控自動放大字與觸控區（56 px），也可在選單手動開啟。
-- **效能與無障礙**：毛玻璃只用在搜尋列、浮動按鈕、導航卡；「省電樣式」、`prefers-reduced-transparency`、不支援時改不透明；`prefers-reduced-motion` 關閉動畫；按鈕都有 `aria-label`，觸控區 ≥ 44 px。
+- **效能與無障礙**：毛玻璃用在面板、選單、卡片與導航畫面；「省電樣式」、`prefers-reduced-transparency`、不支援時改不透明；`prefers-reduced-motion` 關閉動畫；按鈕都有 `aria-label`，觸控區 ≥ 44 px。
 - **道路事件圖層**：TDX 道路事件（施工、事故、管制）畫在地圖上，點選看詳情；`/api/v1/traffic/events?bbox=西,南,東,北`。
 - **路線 API** 新增 `signals`（經過的號誌路口數；分隔道路兩個方向的號誌點 40 m 內只算一次）。
 - **版權**：圖示全部自繪（`js/ui-icons.js`）、系統字體、OSM 與 TDX 署名；沒有使用任何第三方導航 App 的商標、圖標或素材。
@@ -726,3 +726,18 @@ npm run test:v111        # 這一版新增的測試（也已加入 npm test）
 - **玻璃介面**：導航卡片半透明並模糊背後的地圖；文字對比在全白與全黑的底下都至少 4.5:1（有測試）。系統要求高對比或減少透明度時改成不透明；App 可在設定關閉。
 - **圖標**：標記新增 15 種（計程車、貨車、客運、輕軌、高鐵、渡輪、機場、纜車…）；新增 21 種俯視車輛，可選為導航中的自己，SDK 用 `vehicle`＋`rotation`。
 - 測試：`test/lookup.mjs`、`test/lanes.mjs`、`test/map-styles.mjs`、App 的 `test/lanes_test.dart`。
+
+## v1.28：路名搜尋、出口路標、扁平圖標
+
+- **路名搜尋**：道路、路口、門牌、行政區都能查，國字與數字（三段＝3段）、台與臺可以混用。例：`福星路`、`西屯區福星路`、`忠孝東路與復興南路口`、`臺灣大道三段99號`、`國道1號`。
+  - 啟用：`npm run osm:roads`（要有 `data/osm/raw` 裡的 PBF；重建道路圖後也要再跑一次，因為索引放在該版道路圖的資料夾）。沒有索引時照舊用原本的路名搜尋。Windows 上請先停止伺服器再跑。
+  - 不需要 MySQL，也不和路線計算排隊：路名放記憶體，門牌與路口留在磁碟。本機建立 76 秒、檔案 84 MB、載入約 0.1 秒；抽查的查詢約 0.1～11 毫秒。**還沒有在 server_2 上測過**。
+  - 全台 210,152 個路名、383,622 個路口、5,114,963 筆門牌（OSM 登錄的）。沒有登錄的門牌會給最接近的一個並標明；兩條路沒有相交時會說明，不會編造路口。
+  - 網頁與 App 的道路結果有「路口」按鈕，列出這條路的路口直接選。API：`GET /api/v1/osm/search`（結果多了 `kind`、`area`、`approx`）、`GET /api/v1/osm/road?name=&area=&near=`。
+- **更完整的導航**（網頁與 App）：出口編號與名稱、「往○○」路標、匯入主線、目前所在道路、接下來的步驟清單、目的地在左側或右側。沒有動作的「直行」步驟不再顯示。
+  - 路標只用 OSM 有登錄的：全台 931 個出口、1,501 段匝道有方向；沒有登錄就不顯示。
+- **扁平圖標**：地圖標記與車輛拿掉漸層、陰影與反光；網頁、SDK、App 共用 `js/ui-icons.js` 的同一組線條圖示（App 不再用 Material 圖示），介面上的表情符號也換掉。改圖後執行 `node tools/gen-map-styles.mjs`。
+- 測試：`test/roads.mjs`、App 的 `test/road_search_test.dart`。
+- **App 全部頁面使用玻璃介面**：首頁、搜尋、設定、路線與地點面板、對話框、提示訊息；設定頁「玻璃效果」可關閉，系統高對比時自動改成不透明。同一畫面的玻璃共用一次模糊，文字對比在最不利的底色上仍至少 4.5:1（`test/glass_test.dart`）。
+- **網頁版全部面板也使用玻璃介面**：規劃面板、選單、搜尋結果、圖層選單、地點／事件／公車卡片、導航步驟與語音設定。「省電樣式」、減少透明度、高對比或瀏覽器不支援時改成不透明；最不利底色上的文字對比有測試（`test/lanes.mjs`）。
+- **導航出發方向**：還沒移動、沒有行進方向時，車頭與地圖先朝路線方向（App 與網頁版）。

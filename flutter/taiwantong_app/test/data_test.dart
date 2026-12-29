@@ -11,6 +11,7 @@ import 'package:taiwantong_app/data/api.dart';
 import 'package:taiwantong_app/data/models.dart';
 import 'package:taiwantong_app/data/settings.dart';
 import 'package:taiwantong_app/map/map_handle.dart';
+import 'package:taiwantong_app/map/glyphs.g.dart';
 import 'package:taiwantong_app/map/map_icons.dart';
 import 'package:taiwantong_app/map/map_palettes.g.dart';
 import 'package:taiwantong_app/map/map_style.dart';

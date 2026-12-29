@@ -32,7 +32,7 @@ class LaneGuide {
 }
 
 class NavStep {
-  const NavStep({required this.index, required this.type, this.dir = '', this.road = '', this.waypoint = 0, this.twoStage = false, this.distanceFromPrevM = 0, this.lanes});
+  const NavStep({required this.index, required this.type, this.dir = '', this.road = '', this.waypoint = 0, this.twoStage = false, this.distanceFromPrevM = 0, this.lanes, this.exitRef = '', this.exitName = '', this.isExit = false, this.to = const [], this.refs = const [], this.merge = false, this.side = ''});
   final int index, waypoint;
   final double distanceFromPrevM;
 
@@ -45,6 +45,15 @@ class NavStep {
   final bool twoStage;
   final LaneGuide? lanes;
 
+  /// 出口（交流道）的編號與名稱；[to]＝路標上的方向；[refs]＝路標上的路線編號。都是 OSM 登錄的，沒有登錄就是空的。
+  final bool isExit, merge;
+  final String exitRef, exitName;
+  final List<String> to, refs;
+
+  /// 抵達時目的地在哪一側：left、right 或空字串（就在路上、無法判斷）。
+  final String side;
+  bool get hasSign => exitRef.isNotEmpty || exitName.isNotEmpty || to.isNotEmpty || refs.isNotEmpty;
+
   bool get isTurn => const {'slight', 'turn', 'sharp', 'uturn'}.contains(type);
 
   factory NavStep.fromJson(Map<String, dynamic> j) => NavStep(
@@ -55,6 +64,9 @@ class NavStep {
         waypoint: (j['waypoint'] as num? ?? 0).toInt(),
         twoStage: j['twoStage'] == 'yes',
         lanes: LaneGuide.fromJson(j['lanes']),
+        isExit: j['exit'] is Map, exitRef: '${(j['exit'] as Map?)?['ref'] ?? ''}', exitName: '${(j['exit'] as Map?)?['name'] ?? ''}',
+        to: [for (final x in j['to'] as List? ?? const []) '$x'], refs: [for (final x in j['ref'] as List? ?? const []) '$x'],
+        merge: j['merge'] == true, side: '${j['side'] ?? ''}',
         distanceFromPrevM: (j['distanceFromPrev'] as num? ?? 0).toDouble(),
       );
 }

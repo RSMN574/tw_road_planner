@@ -137,11 +137,11 @@
   const mkEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const mkTextW = s => [...String(s)].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e7f ? 13 : 7.6), 0);
   const MK_SHAPE = {
-    pin: { d: 'M0 0C-3-6.5-15-15-15-27a15 15 0 1 1 30 0C15-15 3-6.5 0 0z', c: [0, -27], g: 17, box: [-17, -44, 17, 3], hi: 'M-11.5-29a11.5 11.5 0 0 1 9-9.4' },
-    bubble: { d: 'M0 0l-5.5-7H-10a6 6 0 0 1-6-6v-19a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H5.5z', c: [0, -22.5], g: 19, box: [-18, -40, 18, 3], hi: 'M-12.5-29v-2.5a3.2 3.2 0 0 1 3.2-3.2H-4' },
-    pushpin: { d: 'M14-30a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, -30], g: 16, box: [-16, -46, 16, 4], hi: 'M-10.5-31.5a10.6 10.6 0 0 1 8-8.8', stem: true },
-    circle: { d: 'M14 0a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, 0], g: 16, box: [-16, -16, 16, 16], hi: 'M-10.5-1.5a10.6 10.6 0 0 1 8-8.8' },
-    square: { d: 'M-8-14H8a6 6 0 0 1 6 6V8a6 6 0 0 1-6 6H-8a6 6 0 0 1-6-6V-8a6 6 0 0 1 6-6z', c: [0, 0], g: 17, box: [-16, -16, 16, 16], hi: 'M-10.6-5v-2.4a3.2 3.2 0 0 1 3.2-3.2H-3' },
+    pin: { d: 'M0 0C-3-6.5-15-15-15-27a15 15 0 1 1 30 0C15-15 3-6.5 0 0z', c: [0, -27], g: 17, box: [-17, -44, 17, 3] },
+    bubble: { d: 'M0 0l-5.5-7H-10a6 6 0 0 1-6-6v-19a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H5.5z', c: [0, -22.5], g: 19, box: [-18, -40, 18, 3] },
+    pushpin: { d: 'M14-30a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, -30], g: 16, box: [-16, -46, 16, 4], stem: true },
+    circle: { d: 'M14 0a14 14 0 1 1-28 0a14 14 0 1 1 28 0z', c: [0, 0], g: 16, box: [-16, -16, 16, 16] },
+    square: { d: 'M-8-14H8a6 6 0 0 1 6 6V8a6 6 0 0 1-6 6H-8a6 6 0 0 1-6-6V-8a6 6 0 0 1 6-6z', c: [0, 0], g: 17, box: [-16, -16, 16, 16] },
     flag: { d: 'M0-42H27l-5 9.5 5 9.5H0z', c: [11.5, -32.5], g: 14, box: [-5, -45, 30, 4], pole: true },
     dot: { d: 'M7 0a7 7 0 1 1-14 0a7 7 0 1 1 14 0z', c: [0, 0], g: 0, box: [-10, -10, 10, 10] }
   };
@@ -150,19 +150,16 @@
     let S, h = '';
     if (o.shape === 'pill') { const w = Math.max(30, mkTextW(label || MARKER_PRESETS[preset][1]) + (o.glyph ? 34 : 20)) / 2; S = { d: `M0 0l-5-6.5H${-w + 12}a12 12 0 0 1 0-24H${w - 12}a12 12 0 0 1 0 24H5z`, box: [-w - 2, -33, w + 2, 3], w }; }
     else S = MK_SHAPE[o.shape] || MK_SHAPE.pin;
-    const flat = o.shape === 'circle' || o.shape === 'square' || o.shape === 'dot';
-    if (!flat) h += '<ellipse cx="0" cy="0" rx="6.5" ry="2.4" fill="#000" fill-opacity=".22"/>';
     if (S.stem) h += `<path d="M0 0V-17" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M0 0V-17" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`;
     if (S.pole) h += '<path d="M0 0V-42" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M0 0V-42" stroke="#334155" stroke-width="3" stroke-linecap="round"/>';
     if (o.selected) h += `<path d="${S.d}" fill="none" stroke="${color}" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/>`;
     h += `<path class="mk-body" d="${S.d}" fill="${color}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
-    if (S.hi) h += `<path d="${S.hi}" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="2" stroke-linecap="round"/>`;
     if (o.shape === 'pill') {
       const tx = o.glyph ? 8 : 0; h += `<text x="${tx}" y="-13.8" text-anchor="middle" font-size="13" font-weight="700" fill="${mkEsc(o.labelColor || ink)}">${mkEsc(label || MARKER_PRESETS[preset][1])}</text>`;
       if (o.glyph) h += mkGlyph(o.glyph, -S.w + 14, -18.5, 14, ink);
     } else if (label && S.g) h += `<text x="${S.c[0]}" y="${S.c[1] + (label.length > 2 ? 3.8 : 5)}" text-anchor="middle" font-size="${label.length > 2 ? 11 : 14}" font-weight="700" fill="${mkEsc(o.labelColor || ink)}">${mkEsc(label)}</text>`;
     else if (o.glyph && S.g) h += mkGlyph(o.glyph, S.c[0], S.c[1], S.g, ink);
-    else if (S.g) h += `<circle cx="${S.c[0]}" cy="${S.c[1]}" r="5" fill="${ink}" fill-opacity=".92"/>`;
+    else if (S.g) h += `<circle cx="${S.c[0]}" cy="${S.c[1]}" r="5" fill="${ink}"/>`;
     return { svg: k === 1 ? h : `<g transform="scale(${k.toFixed(3)})">${h}</g>`, box: S.box.map(v => v * k), anchorTop: -S.box[1] * k };
   }
   function mkGlyph(d, cx, cy, size, ink) { const s = size / 24; return `<path d="${mkEsc(d)}" transform="translate(${(cx - size / 2).toFixed(2)} ${(cy - size / 2).toFixed(2)}) scale(${s.toFixed(3)})" fill="none" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`; }
@@ -173,20 +170,20 @@
   const vhN = n => String(+n.toFixed(2)), vhP = (...a) => a.map(x => (typeof x === 'number' ? vhN(x) : x)).join(' ');
   const vhRect = (x, y, w, h, r) => vhP('M', x + r, y, 'L', x + w - r, y, 'Q', x + w, y, x + w, y + r, 'L', x + w, y + h - r, 'Q', x + w, y + h, x + w - r, y + h, 'L', x + r, y + h, 'Q', x, y + h, x, y + h - r, 'L', x, y + r, 'Q', x, y, x + r, y, 'Z');
   const vhOval = (x, y, a, b = a) => { const p = a * 0.5523, q = b * 0.5523; return vhP('M', x, y - b, 'C', x + p, y - b, x + a, y - q, x + a, y, 'C', x + a, y + q, x + p, y + b, x, y + b, 'C', x - p, y + b, x - a, y + q, x - a, y, 'C', x - a, y - q, x - p, y - b, x, y - b, 'Z'); };
-  const VEHICLE_INK = { glass: '#22303F', shade: '#00000030', shine: '#FFFFFF40', light: '#FFFFFF', lamp: '#FFE08A', tail: '#FF6B6B', dark: '#27313D', red: '#E5383B', blue: '#2F7BFF', skin: '#F2C9A1', suit: '#33475B' };
+  const VEHICLE_INK = { glass: '#22303F', light: '#FFFFFF', dark: '#27313D', red: '#E5383B', blue: '#2F7BFF', skin: '#F2C9A1', suit: '#33475B' };
   const vhWheels = (x, w, ys) => ys.flatMap(y => [[vhRect(x - 1.6, y, 4, 7, 1.4), 'dark', 1], [vhRect(x + w - 2.4, y, 4, 7, 1.4), 'dark', 1]]);
-  const vhCar = extra => [...vhWheels(14, 20, [9, 32]), [vhRect(14, 4, 20, 40, 7), 'body', 1], ['M 16.6 17 Q 24 12.6 31.4 17 L 29.4 22.6 L 18.6 22.6 Z', 'glass'], ['M 18.8 34 L 29.2 34 L 31 38.6 Q 24 40.8 17 38.6 Z', 'glass'], [vhRect(18.4, 23.4, 11.2, 9.8, 2), 'shine'], [vhRect(15.6, 4.8, 4.4, 2.6, 1.2), 'lamp'], [vhRect(28, 4.8, 4.4, 2.6, 1.2), 'lamp'], [vhRect(15.6, 41.4, 4.4, 1.8, 0.8), 'tail'], [vhRect(28, 41.4, 4.4, 1.8, 0.8), 'tail'], ...extra];
-  const vhBus = extra => [...vhWheels(13, 22, [8, 34]), [vhRect(13, 2, 22, 44, 4.5), 'body', 1], ['M 15 8.4 Q 24 4.4 33 8.4 L 32 12 L 16 12 Z', 'glass'], [vhRect(16.5, 15, 15, 27, 2), 'shine'], [vhRect(14.6, 2.8, 4.4, 2.2, 1), 'lamp'], [vhRect(29, 2.8, 4.4, 2.2, 1), 'lamp'], ...extra];
+  const vhCar = extra => [...vhWheels(14, 20, [9, 32]), [vhRect(14, 4, 20, 40, 7), 'body', 1], ['M 16.6 17 Q 24 12.6 31.4 17 L 29.4 22.6 L 18.6 22.6 Z', 'glass'], ['M 18.8 34 L 29.2 34 L 31 38.6 Q 24 40.8 17 38.6 Z', 'glass'], ...extra];
+  const vhBus = extra => [...vhWheels(13, 22, [8, 34]), [vhRect(13, 2, 22, 44, 4.5), 'body', 1], ['M 15 8.4 Q 24 4.4 33 8.4 L 32 12 L 16 12 Z', 'glass'], ...extra];
   const vhRail = extra => [[vhRect(14.5, 1.5, 19, 45, 4), 'body', 1], ['M 16.6 8.6 Q 24 4 31.4 8.6 L 30.6 12.4 L 17.4 12.4 Z', 'glass'], ...extra];
   const vhTruck = extra => [...vhWheels(13.4, 21.2, [5.5, 30, 37.5]), [vhRect(15, 2.5, 18, 13, 4), 'body', 1], ['M 17 8 Q 24 4.6 31 8 L 30.4 11.4 L 17.6 11.4 Z', 'glass'], ...extra];
   const vhRider = (w, hw, wheel) => [[vhRect(24 - wheel / 2, 2.5, wheel, 12, wheel / 2), 'dark', 1], [vhRect(24 - wheel / 2, 33.5, wheel, 12, wheel / 2), 'dark', 1], [vhRect(24 - w / 2, 9.5, w, 30, w / 2), 'body', 1], [vhRect(24 - hw / 2, 12, hw, 3.2, 1.6), 'dark', 1],
-    ['M 15.4 28 C 15.4 22 19 20.6 24 20.6 C 29 20.6 32.6 22 32.6 28 C 32.6 31 29 32 24 32 C 19 32 15.4 31 15.4 28 Z', 'suit', 1], [vhOval(24, 24.6, 5.4, 5.8), 'light', 1], ['M 19.6 22.6 Q 24 17.8 28.4 22.6 Q 24 21 19.6 22.6 Z', 'glass'], [vhOval(24, 6, 1.7), 'lamp']];
+    ['M 15.4 28 C 15.4 22 19 20.6 24 20.6 C 29 20.6 32.6 22 32.6 28 C 32.6 31 29 32 24 32 C 19 32 15.4 31 15.4 28 Z', 'suit', 1], [vhOval(24, 24.6, 5.4, 5.8), 'light', 1], ['M 19.6 22.6 Q 24 17.8 28.4 22.6 Q 24 21 19.6 22.6 Z', 'glass'], [vhOval(24, 6, 1.7), 'light']];
   const VEHICLE_ICONS = {
-    arrow: { label: '箭頭', color: '#1A6CF0', shapes: [['M 24 4 L 41 42 L 24 33.6 L 7 42 Z', 'body', 1], ['M 24 4 L 24 33.6 L 7 42 Z', 'shine']] },
+    arrow: { label: '箭頭', color: '#1A6CF0', shapes: [['M 24 4 L 41 42 L 24 33.6 L 7 42 Z', 'body', 1]] },
     car: { label: '汽車', color: '#1967D2', shapes: vhCar([]) },
     taxi: { label: '計程車', color: '#F2B705', shapes: vhCar([[vhRect(19.4, 25.6, 9.2, 5, 1.6), 'light'], [vhRect(21, 27.2, 6, 1.8, 0.6), 'dark']]) },
-    van: { label: '廂型車', color: '#5B6B7F', shapes: [...vhWheels(13.4, 21.2, [8, 33]), [vhRect(13.4, 3, 21.2, 42, 5), 'body', 1], ['M 15.6 11 Q 24 6.4 32.4 11 L 31 15.6 L 17 15.6 Z', 'glass'], [vhRect(17, 18, 14, 23, 2), 'shine'], [vhRect(15, 3.8, 4.4, 2.4, 1), 'lamp'], [vhRect(28.6, 3.8, 4.4, 2.4, 1), 'lamp']] },
-    truck: { label: '貨車', color: '#0B7A6B', shapes: vhTruck([[vhRect(13.4, 17, 21.2, 29, 2), 'light', 1], [vhRect(15.4, 19, 17.2, 25, 1), 'shade']]) },
+    van: { label: '廂型車', color: '#5B6B7F', shapes: [...vhWheels(13.4, 21.2, [8, 33]), [vhRect(13.4, 3, 21.2, 42, 5), 'body', 1], ['M 15.6 11 Q 24 6.4 32.4 11 L 31 15.6 L 17 15.6 Z', 'glass'], [vhRect(17, 20, 14, 2, 1), 'light'], [vhRect(17, 28, 14, 2, 1), 'light'], [vhRect(17, 39.6, 14, 2.6, 1), 'glass']] },
+    truck: { label: '貨車', color: '#0B7A6B', shapes: vhTruck([[vhRect(13.4, 17, 21.2, 29, 2), 'light', 1], [vhRect(15.8, 19.4, 16.4, 24.2, 1), 'body']]) },
     moto: { label: '機車', color: '#0F8B8D', shapes: vhRider(8.4, 20, 4) },
     heavy: { label: '大型重機', color: '#8A2BB0', shapes: [...vhRider(11.5, 25, 5.6), [vhRect(19, 34.5, 3, 7, 1.4), 'dark'], [vhRect(26, 34.5, 3, 7, 1.4), 'dark']] },
     scooter: { label: '電動滑板車', color: '#00A67E', shapes: [[vhRect(22.4, 4, 3.2, 8, 1.6), 'dark', 1], [vhRect(20, 9, 8, 33, 3.6), 'body', 1], [vhRect(15, 9.4, 18, 3, 1.5), 'dark', 1], [vhOval(24, 26, 8.6, 5.4), 'suit', 1], [vhOval(24, 24.8, 4.8, 5.2), 'light', 1]] },
@@ -194,9 +191,9 @@
     walk: { label: '行人', color: '#2E7D32', shapes: [['M 24 3 L 31 13 L 17 13 Z', 'body', 1], [vhOval(24, 27, 14.5, 8.6), 'body', 1], [vhOval(24, 26, 7.4, 7.8), 'skin', 1], ['M 16.6 26 C 16.6 17.6 31.4 17.6 31.4 26 C 29 22.6 19 22.6 16.6 26 Z', 'dark']] },
     bus: { label: '公車', color: '#16803C', shapes: vhBus([[vhRect(19, 18, 10, 7, 1.6), 'light'], [vhRect(19, 30, 10, 7, 1.6), 'light']]) },
     coach: { label: '客運', color: '#C2410C', shapes: vhBus([['M 13 26 L 35 18 L 35 23 L 13 31 Z', 'light'], ['M 13 34 L 35 26 L 35 28 L 13 36 Z', 'light']]) },
-    tram: { label: '輕軌', color: '#0891B2', shapes: vhRail([[vhRect(17.4, 15, 13.2, 12, 2), 'shine'], [vhRect(17.4, 31, 13.2, 12, 2), 'shine'], [vhRect(14.5, 28, 19, 2, 0.6), 'dark'], ['M 20 18 L 28 18 L 24 24 Z', 'light']]) },
-    metro: { label: '捷運', color: '#1A5FB4', shapes: vhRail([[vhRect(14.5, 15, 19, 3.6, 0.4), 'light'], [vhRect(17.6, 21, 12.8, 8, 1.6), 'shine'], [vhRect(17.6, 32, 12.8, 8, 1.6), 'shine'], [vhRect(14.5, 42, 19, 2, 0.4), 'light']]) },
-    train: { label: '火車', color: '#34495E', shapes: vhRail([['M 14.5 15 L 33.5 15 L 24 23 Z', 'lamp'], [vhRect(17.6, 26, 12.8, 7, 1.6), 'shine'], [vhRect(17.6, 36, 12.8, 7, 1.6), 'shine']]) },
+    tram: { label: '輕軌', color: '#0891B2', shapes: vhRail([[vhRect(14.5, 28, 19, 2, 0.6), 'dark'], ['M 20 18 L 28 18 L 24 24 Z', 'light']]) },
+    metro: { label: '捷運', color: '#1A5FB4', shapes: vhRail([[vhRect(14.5, 15, 19, 3.6, 0.4), 'light'], [vhRect(14.5, 42, 19, 2, 0.4), 'light']]) },
+    train: { label: '火車', color: '#34495E', shapes: vhRail([['M 14.5 15 L 33.5 15 L 24 23 Z', 'light'], [vhRect(14.5, 40, 19, 2, 0.4), 'light']]) },
     hsr: { label: '高鐵', color: '#E8590C', shapes: [['M 24 1 C 30 5 33.6 12 33.6 21 L 33.6 44 Q 33.6 47 30.6 47 L 17.4 47 Q 14.4 47 14.4 44 L 14.4 21 C 14.4 12 18 5 24 1 Z', 'light', 1], ['M 14.4 22 C 16.4 27 17.4 33 17.4 47 Q 14.4 47 14.4 44 Z', 'body', 1], ['M 33.6 22 C 31.6 27 30.6 33 30.6 47 Q 33.6 47 33.6 44 Z', 'body', 1], ['M 24 2.4 C 27 5 29 8 30 11 L 18 11 C 19 8 21 5 24 2.4 Z', 'body'], ['M 18.6 14 Q 24 11 29.4 14 L 28.4 18.6 L 19.6 18.6 Z', 'glass']] },
     ferry: { label: '渡輪', color: '#1E6091', shapes: [['M 24 1 C 31 7 35.4 15 35.4 24 L 33.4 45 Q 24 47.6 14.6 45 L 12.6 24 C 12.6 15 17 7 24 1 Z', 'body', 1], ['M 24 6.4 C 29 11 31.6 17 31.6 24 L 30.2 42 Q 24 43.6 17.8 42 L 16.4 24 C 16.4 17 19 11 24 6.4 Z', 'light'], [vhRect(19, 19, 10, 16, 2.4), 'body'], ['M 20 20.4 L 28 20.4 L 27 24 L 21 24 Z', 'glass'], [vhOval(24, 30, 2.6), 'red']] },
     plane: { label: '飛機', color: '#4361EE', shapes: [['M 24 1.6 C 26.6 4 27.4 8 27.4 12 L 27.4 17.6 L 46 29 L 46 33 L 27.4 27.6 L 26.6 38 L 32.6 42.6 L 32.6 45.6 L 24 43.4 L 15.4 45.6 L 15.4 42.6 L 21.4 38 L 20.6 27.6 L 2 33 L 2 29 L 20.6 17.6 L 20.6 12 C 20.6 8 21.4 4 24 1.6 Z', 'body', 1], ['M 22 8.6 Q 24 5.6 26 8.6 L 25.6 11 L 22.4 11 Z', 'light']] },
@@ -209,9 +206,8 @@
   const vhEsc = s => String(s).replace(/[^#\w(),.% -]/g, '');
   function vehicleSvg({ vehicle = 'car', color = '', rotation = 0, size = 48 } = {}) {
     const v = vehicleOf(vehicle), body = vhEsc(color || v.color), k = (+size || 48) / 48, r = +rotation || 0, ink = c => (c === 'body' ? body : VEHICLE_INK[c]);
-    const paint = c => { const x = ink(c); return x.length === 9 ? `fill="${x.slice(0, 7)}" fill-opacity="${(parseInt(x.slice(7), 16) / 255).toFixed(2)}"` : `fill="${x}"`; };
     const sil = v.shapes.filter(s => s[2]).map(s => s[0]).join(' ');
-    return `<g transform="rotate(${r.toFixed(1)}) scale(${k.toFixed(3)}) translate(-24 -24)"><path d="${sil}" fill="#000" fill-opacity=".22" stroke="#000" stroke-opacity=".10" stroke-width="6" stroke-linejoin="round" transform="translate(0 1.2)"/><path d="${sil}" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>${v.shapes.map(s => `<path d="${s[0]}" ${paint(s[1])}/>`).join('')}</g>`;
+    return `<g transform="rotate(${r.toFixed(1)}) scale(${k.toFixed(3)}) translate(-24 -24)"><path d="${sil}" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>${v.shapes.map(s => `<path d="${s[0]}" fill="${ink(s[1])}"/>`).join('')}</g>`;
   }
   function vehicleHtml(o = {}) { const s = Math.ceil((+o.size || 48) * 1.5); return { html: `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${vehicleSvg(o)}</svg>`, w: s, h: s, ax: s / 2, ay: s / 2, anchorTop: (+o.size || 48) / 2 }; }
   const MARKER_GLYPHS = { from: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z',
@@ -240,10 +236,10 @@
     metro: 'M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 10h14M12 3v7M7 21l2-4M17 21l-2-4M8.5 13.5h.01M15.5 13.5h.01',
     train: 'M12 3c4 0 6 2.5 6.5 7l.5 4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3l.5-4C6 5.5 8 3 12 3zM7 10h10M7 21l2-4M17 21l-2-4M12 13.5h.01',
     transit: 'M7 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 11h14M8 21l2-4M16 21l-2-4M8.5 14h.01M15.5 14h.01',
-    bike: 'M5.5 17a3.5 3.5 0 1 0 0-.01M18.5 17a3.5 3.5 0 1 0 0-.01M5.5 17 9 9h6l3.5 8M9 9l3 8h-6.5M14 6h2',
+    bike: 'M9 17a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0zM22 17a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0zM5.5 17 9 10h6l3.5 7M9 10l3.5 7h-7M12.5 17 15 10M15 10l-1-4h2.5M7.5 7.5h2.5M9 10l-.3-2.5',
     car: 'M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2M7.5 13.5h.01M16.5 13.5h.01M5 11h14',
-    moto: 'M5 17a3 3 0 1 0 0-.01M19 17a3 3 0 1 0 0-.01M5 17l4-7h5l2 4h3M12 10l-1-3h3',
-    heavy: 'M5 16a3.5 3.5 0 1 0 0-.01M19 16a3.5 3.5 0 1 0 0-.01M5 16l3-5h4l2 2h3l2 3M8 11l1-3h4l3 3M16 8l2 0',
+    moto: 'M9 17a3 3 0 1 0-6 0 3 3 0 1 0 6 0zM21 17a3 3 0 1 0-6 0 3 3 0 1 0 6 0zM18 17 15.5 7.5H13M9 17h4.5l3.2-5M5.5 13.5H12',
+    heavy: 'M9 16.5a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0zM22 16.5a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0zM18.5 16.5 15.5 8h-3M4.5 11.5h12M8.5 11.5c1-2.2 4-3 7.6-1.8M9 16.5h5l2.5-4.5',
     warn: 'M12 3 2.5 20h19L12 3zM12 10v4.5M12 17.2v.3',
     taxi: 'M5 17V12l2-5h10l2 5v5M5 17h14M5 17v2M19 17v2M7.5 14.5h.01M16.5 14.5h.01M5 12h14M10 7V4h4v3',
     truck: 'M2 6h11v11H2zM13 10h4.5l3.5 4v3h-8M6.5 19.5a2 2 0 1 0 0-.01M17 19.5a2 2 0 1 0 0-.01',
@@ -588,7 +584,7 @@
   const fmtD = m => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} 公里` : `${Math.round(m)} 公尺`);
   const fmtT = s => { const mi = Math.round(s / 60); return mi >= 60 ? `${Math.floor(mi / 60)} 小時 ${mi % 60} 分` : `${Math.max(1, mi)} 分鐘`; };
   const TURN = { start: '出發', arrive: '抵達', waypoint: '抵達途經點', straight: '直行', slight: '微', turn: '', sharp: '急', uturn: '迴轉', ferry: '搭乘渡輪' };
-  const stepText = s => { if (s.type === 'start') return `從 ${s.road || '起點'} 出發`; if (s.type === 'arrive') return `抵達 ${s.road || '目的地'}`; if (s.type === 'waypoint') return '抵達途經點'; if (s.type === 'uturn') return `迴轉${s.road ? '進入 ' + s.road : ''}`; if (s.type === 'ferry') return `搭乘渡輪 ${s.road || ''}`; const d = s.dir === 'left' ? '左轉' : s.dir === 'right' ? '右轉' : ''; return `${s.type === 'straight' ? '直行' : (TURN[s.type] || '') + d}${s.road ? ' 進入 ' + s.road : ''}`; };
+  const stepText = s => { if (s.type === 'start') return `從 ${s.road || '起點'} 出發`; if (s.type === 'arrive') return `抵達 ${s.road || '目的地'}${s.side ? `（在${s.side === 'left' ? '左' : '右'}側）` : ''}`; const toward = s.to && s.to.length ? `，往 ${s.to.join('、')}` : ''; if (s.exit) return `靠${s.dir === 'left' ? '左' : '右'}走出口${[s.exit.ref, s.exit.name].filter(Boolean).map(x => ' ' + x).join('')}${toward}`; if (s.merge) return `匯入 ${s.road || '主線'}${toward}`; if (s.type === 'waypoint') return '抵達途經點'; if (s.type === 'uturn') return `迴轉${s.road ? '進入 ' + s.road : ''}`; if (s.type === 'ferry') return `搭乘渡輪 ${s.road || ''}`; const d = s.dir === 'left' ? '左轉' : s.dir === 'right' ? '右轉' : ''; return `${s.type === 'straight' ? '直行' : (TURN[s.type] || '') + d}${s.road ? ' 進入 ' + s.road : ''}`; };
   async function resolvePlace(base, p) {
     if (p == null) throw Object.assign(new Error('缺少起點或終點'), { status: 'INVALID_REQUEST' });
     if (typeof p === 'string') { const r = await new Geocoder({ apiBase: base }).geocode({ address: p }); if (!r.results.length) throw Object.assign(new Error('找不到地點：' + p), { status: 'NOT_FOUND' }); return r.results[0].geometry.location; }
@@ -689,8 +685,9 @@
       const [poi, road] = await Promise.all([fetch(`${this._base}/api/v1/poi/search?q=${encodeURIComponent(q)}${near ? `&near=${near.toUrlValue()}` : ''}&limit=5`).then(r => r.json()).catch(() => null), fetch(`${this._base}/api/v1/osm/search?q=${encodeURIComponent(q)}${near ? `&near=${near.toUrlValue()}` : ''}`).then(r => r.json()).catch(() => null)]);
       const out = [];
       for (const x of (poi && poi.ok && (poi.data.results || poi.data.items)) || []) out.push({ formatted_address: [x.name, x.address].filter(Boolean).join('・'), name: x.name, types: ['point_of_interest', x.category].filter(Boolean), geometry: { location: new LatLng(x.lat, x.lon) }, place_id: String(x.id) });
-      for (const x of (road && road.ok && road.data.results) || []) out.push({ formatted_address: x.name, name: x.name, types: ['route'], geometry: { location: new LatLng(x.lat, x.lon) }, place_id: 'osm-road:' + x.name + ':' + x.lat.toFixed(4) });
-      return { results: out };
+      for (const x of (road && road.ok && road.data.results) || []) out.push({ formatted_address: (x.area || '') + x.name, name: x.name, types: [{ address: 'street_address', crossing: 'intersection' }[x.kind] || 'route'], partial_match: !!x.approx, geometry: { location: new LatLng(x.lat, x.lon), location_type: x.kind === 'address' && !x.approx ? 'ROOFTOP' : x.kind === 'crossing' ? 'GEOMETRIC_CENTER' : 'APPROXIMATE' }, place_id: 'osm-road:' + x.name + ':' + x.lat.toFixed(4) });
+      // 打的是門牌或路口：最準的放最前面
+      const rank = r => (/street_address|intersection/.test(r.types[0]) ? 0 : 1); return { results: out.sort((a, b) => rank(a) - rank(b)) };
     }
   }
 

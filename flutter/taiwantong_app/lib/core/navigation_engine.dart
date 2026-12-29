@@ -72,6 +72,9 @@ class NavigationEngine {
   double _s = 0, _vObs = 0, _lastReroute = double.negativeInfinity;
   double? _lastT, _stopSince, _smT;
   int _nextIdx = 0;
+
+  /// 還沒走到的步驟（第一個＝下一步）。
+  Iterable<StepProgress> get upcoming => steps.skip(_nextIdx);
   String _firstRoad = '';
   ({double t0, int n, double x, double y})? _off;
   ({int n, double s, double t})? _pendF;

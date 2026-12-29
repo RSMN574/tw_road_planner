@@ -15,7 +15,7 @@ import { Compass } from './compass.js';
 import { AnnouncementManager, PROMPT_PROFILE, VoiceEngine, VoiceTemplates } from './voice.js';
 import { render, renderView, resetView, scheduleRender, worldToScreen } from './render-core.js';
 import { applyBrowseCamera, clampScale } from './map-view.js';
-import { icon, turnIcon } from './ui-icons.js';
+import { icon, paintIcons, turnIcon } from './ui-icons.js';
 import { drawRoute } from './render-route.js';
 import { showStatus } from './ui-panels.js';
 import { setPoint } from './ui-search.js';
@@ -101,7 +101,7 @@ function stepCamera(T, sync) {
   const st = n.state || {}, fix = n.fix || {}, w = svg.clientWidth || 1, h = svg.clientHeight || 1, next = st.next, after = st.after;
   const complex = !!(next && (after && after.s - next.s < 120));
   const spd = Number.isFinite(fix.speed) ? Math.max(0, fix.speed) : (st.eta && Number.isFinite(st.eta.vObs) ? st.eta.vObs : 0);   // 手機沒給速度時用引擎平滑後的實際速度
-  const o = n.cam.step(dt, { speed: spd, heading: fix.heading ?? st.bearing ?? null, accuracy: fix.accuracy ?? 99,
+  const o = n.cam.step(dt, { speed: spd, heading: fix.heading ?? st.bearing ?? null, routeBearing: st.bearing ?? null, accuracy: fix.accuracy ?? 99,
     compass: n.compass ? n.compass.value : null, distToNext: st.distToNext ?? 1e9, next, complex, follow: n.follow, aspect: h / w });
   n.camOut = o;
   // 只在變化看得出來時才更新地圖（旋轉 ≥ 2°、錨點 ≥ 2 px、縮放 ≥ 1.5%；小變化累積 0.6 秒後再一次補上）：
@@ -138,12 +138,11 @@ function applyTilt(deg, anchorY) {
 export function camInteract() { const n = State.nav; if (n && n.cam && n.cam.tilt) { n.cam.interact(); if (State.cam) State.cam.tilt = 0; n.tiltApplied = null; applyTilt(0, n.camOut ? n.camOut.anchorY : 0.62); } }
 
 // ---------- 畫面更新 ----------
-const arrowOf = st => !st ? '⬆' : st.turnType === 'arrive' ? '🏁' : st.turnType === 'waypoint' ? '📍' : st.turnType === 'ferry' ? '⛴' : st.turnType === 'uturn' ? '↩' : st.turnType === 'sharp' ? (st.dir === 'left' ? '↙' : '↘') : st.turnType === 'turn' ? (st.dir === 'left' ? '⬅' : '➡') : st.turnType === 'slight' ? (st.dir === 'left' ? '↖' : '↗') : '⬆';
 const fmtLeft = s => { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分` : `${m} 分`; };
 function refreshUI() {
   const n = State.nav; if (!n) return; const s = n.state, e = n.engine;
   if (!s) return;
-  const msg = e.status === 'offroute' ? '已偏離路線' : e.status === 'rerouting' ? '正在重新規劃路線…' : e.status === 'arrived' ? '已抵達目的地' : e.status === 'paused' ? '導航已暫停' : '';
+  const msg = e.status === 'offroute' ? '已偏離路線' : e.status === 'rerouting' ? '正在重新規劃路線…' : e.status === 'arrived' ? ['已抵達目的地', VoiceTemplates.sideText(s.next)].filter(Boolean).join('，') : e.status === 'paused' ? '導航已暫停' : '';
   const gpsWait = !n.fix ? '等待 GPS 定位…' : '';
   // v1.12：自繪轉向圖示；距離轉彎很近時轉向卡放大（車 200 m、機車 150、自行車 80、步行 50）
   const ic = e.status === 'arrived' ? 't_arrive' : msg && e.status !== 'paused' ? 'warn' : turnIcon(s.next), ae = gid('navArrow');
@@ -151,17 +150,31 @@ function refreshUI() {
   const near = { car: 200, heavy: 200, moto: 150, bike: 80, walk: 50 }[n.vk] || 200, nt = gid('navTop');
   if (nt && nt.classList) { nt.classList.toggle('imminent', !msg && !!s.next && s.distToNext <= near); nt.classList.toggle('alert', !!msg && e.status !== 'paused'); }
   setText('navDist', msg || gpsWait || (s.next ? (s.distToNext >= 1000 ? `${(s.distToNext / 1000).toFixed(1)} 公里` : `${Math.round(s.distToNext / 10) * 10 || 10} 公尺`) : '—'));
-  setText('navRoad', msg || !s.next ? '' : s.next.turnType === 'arrive' ? '目的地' : s.next.turnType === 'waypoint' ? `途經點 ${s.next.wp || ''}${s.next.roadName ? '・' + s.next.roadName : ''}` : (s.next.roadName ? `進入 ${s.next.roadName}` : VoiceTemplates.action(s.next)));
+  setText('navRoad', msg || !s.next ? '' : s.next.turnType === 'arrive' ? (VoiceTemplates.sideText(s.next) || '目的地') : s.next.exit || s.next.merge ? [VoiceTemplates.action(s.next), s.next.exit ? (s.next.exit.ref ? '' : s.next.exit.name || '') : s.next.roadName].filter(Boolean).join('　') : s.next.turnType === 'waypoint' ? `途經點 ${s.next.wp || ''}${s.next.roadName ? '・' + s.next.roadName : ''}` : (s.next.roadName ? `進入 ${s.next.roadName}` : VoiceTemplates.action(s.next)));
+  // v1.28 出口編號與方向路標、目前所在道路、接下來的步驟
+  const sg = !msg && s.next && (s.next.exit || s.next.to) ? s.next : null, sk = sg ? VoiceTemplates.exitName(sg) + '|' + (sg.to || []).join() + (sg.ref || []).join() : '', se = gid('navSign');
+  if (se && se.dataset && se.dataset.k !== sk) { se.dataset.k = sk; se.hidden = !sg; se.innerHTML = sg ? signHtml(sg) : ''; }
+  const on = !msg && s.offsetM <= 25 ? roadNow(n) : '', nn = gid('navNow'); if (nn) { setText('navNow', on); nn.hidden = !on; }
+  drawStepList(); placeChips();
   setText('navThen', !msg && s.after ? `接著：${VoiceTemplates.action(s.after)}${s.after.roadName ? '・' + s.after.roadName : ''}` : '');
   const ls = !msg && lanesVisible(s.next, s.distToNext, s.speed) ? s.next.lanes : null, lk = ls ? JSON.stringify(ls) : '', le = gid('navLanes');   // v1.27 車道
   if (le && le.dataset.k !== lk) { le.dataset.k = lk; le.hidden = !ls; le.innerHTML = ls ? laneHtml(ls) + (laneNote(ls) ? `<small>${esc(laneNote(ls))}</small>` : '') : ''; }
   setText('navRem', fmtDist(s.remainingM)); refreshTime();
-  setText('navPause', e.paused ? '▶ 繼續' : '⏸ 暫停');
+  const pb = gid('navPause'), pk = e.paused ? 'play' : 'pause'; if (pb && pb.dataset && pb.dataset.k !== pk) { pb.dataset.k = pk; pb.innerHTML = icon(pk, 18) + (e.paused ? '繼續' : '暫停'); }
 }
+const signHtml = st => `${st.exit && st.exit.ref ? `<b class="ns-exit">出口 ${esc(st.exit.ref)}</b>` : ''}${st.exit && st.exit.ref && st.exit.name ? `<span>${esc(st.exit.name)}</span>` : ''}${(st.ref || []).map(r => `<i>${esc(r)}</i>`).join('')}${st.to ? `<span>往 ${esc(st.to.join('・'))}</span>` : ''}`;
+function roadNow(n) { const o = State.currentRoute && State.currentRoute._osm, tr = n.engine.track, T = o && o.timing; if (!tr || !T || !T.segWay) return ''; const w = o.ways[T.segWay[tr._segAt(Math.max(0, Math.min(tr.total, n.state.s)))]]; return w ? w.name || w.ref || '' : ''; }
+// 步驟清單：從下一步開始，距離＝從現在的位置算起；路線或下一步變了才重畫
+function drawStepList(force) {
+  const box = gid('navStepList'), n = State.nav; if (!box || box.hidden || !n || !n.state) return; const e = n.engine, from = e.nextIdx || 0, L = (e.steps || []).slice(from), d0 = n.state.distToNext, k = `${n.reroutes || 0}|${from}|${Math.round(d0 / 50)}`; if (!force && box.dataset.k === k) return; box.dataset.k = k;
+  box.innerHTML = `<div class="nl-head"><b>接下來 ${L.length} 個步驟</b><button type="button" class="ds-icon-btn" data-close="1" aria-label="關閉步驟清單">${icon('close', 20)}</button></div><ol>` + L.map((st, i) => `<li${i ? '' : ' class="cur" aria-current="step"'}><span class="nl-ic">${icon(turnIcon(st), 26)}</span><span class="nl-t"><b>${esc(VoiceTemplates.action(st))}${st.roadName && !st.exit ? `　${esc(st.roadName)}` : ''}</b>${st.exit || st.to ? `<span class="nav-sign">${signHtml(st)}</span>` : ''}${st.side ? `<small>${VoiceTemplates.sideText(st)}</small>` : ''}</span><span class="nl-d">${fmtDist(Math.max(0, d0 + (st.dist != null && L[0].dist != null ? st.dist - L[0].dist : 0)))}</span></li>`).join('') + '</ol>';
+}
+function toggleStepList(on) { const b = gid('navStepList'); if (!b) return; b.hidden = on === undefined ? !b.hidden : !on; const p = gid('navVoicePanel'); if (!b.hidden && p) p.hidden = true; drawStepList(true); }
 // 轉向卡高度會變（車道、接著）：下面的 GPS 狀態列跟著移動
 let chipsTop = 0, topWatch = null;
-function watchTop() { if (!topWatch && typeof ResizeObserver !== 'undefined' && gid('navTop')) { topWatch = new ResizeObserver(placeChips); topWatch.observe(gid('navTop')); } }
-function placeChips() { const t = gid('navTop'), c = gid('navChips'), m = gid('navMsg'); if (!t || !t.offsetHeight || !c) return; const y = t.offsetTop + t.offsetHeight + 8; if (y === chipsTop) return; chipsTop = y; c.style.top = y + 'px'; if (m) m.style.top = y + 40 + 'px'; }
+function watchTop() { if (!topWatch && typeof ResizeObserver !== 'undefined' && gid('navTop')) { topWatch = new ResizeObserver(placeChips); topWatch.observe(gid('navTop')); if (gid('navBottom')) topWatch.observe(gid('navBottom')); } }
+let bottomGap = 0;
+function placeChips() { const t = gid('navTop'), c = gid('navChips'), m = gid('navMsg'); const bt = gid('navBottom'); if (bt && bt.offsetHeight && bt.offsetParent) { const g = bt.offsetParent.clientHeight - bt.offsetTop + 14; if (g !== bottomGap) { bottomGap = g; document.body.style.setProperty('--nav-b', g + 'px'); } } if (!t || !t.offsetHeight || !c) return; const y = t.offsetTop + t.offsetHeight + 8; if (y === chipsTop) return; chipsTop = y; c.style.top = y + 'px'; if (m) m.style.top = y + 40 + 'px'; }
 // 每秒更新：剩餘時間（＝抵達時刻 − 現在）、不確定範圍、可信度、最後更新時間、定位異常
 const CONF = { high: '高', medium: '中', low: '低' };
 function refreshTime() {
@@ -169,7 +182,7 @@ function refreshTime() {
   setText('navEta', fmtClock(s.etaMs)); setText('navLeft', fmtLeft(left));
   const ago = e.updatedAt ? Math.max(0, Math.round((now - e.updatedAt) / 1000)) : null, gpsBad = e.stale || (n.gps && ['lost', 'unavailable'].includes(n.gps.status));
   const range = e.lowS != null && e.highS - e.lowS >= 60 ? `約 ${fmtLeft(e.lowS)}～${fmtLeft(e.highS)}` : '';
-  setText('navNote', gpsBad ? `⚠ 定位異常：顯示 ${ago != null ? ago + ' 秒前' : '先前'}的估算` :
+  setText('navNote', gpsBad ? `定位異常：顯示 ${ago != null ? ago + ' 秒前' : '先前'}的估算` :
     `${range ? range + '・' : ''}可信度${CONF[e.confidence] || '—'}${ago != null ? `・${ago < 3 ? '剛剛' : ago + ' 秒前'}更新` : ''}・依速限與路口推估，未含即時路況`);
   const nt = gid('navNote'); if (nt && nt.dataset) nt.dataset.bad = gpsBad ? '1' : '';
 }
@@ -218,7 +231,7 @@ function followToWorld(x, y) {
   const h = svg.clientHeight, cy = State.cam && State.nav ? State.cam.cy : h * 0.62;                // 與目前套用中的旋轉中心一致
   State.view.tx += svg.clientWidth / 2 - sx; State.view.ty += cy - sy;
 }
-function orientLabel() { const b = gid('navOrient'); if (b) { b.textContent = settings.orient === 'heading' ? '🧭 車頭朝上' : '🧭 北朝上'; b.title = '切換地圖方向'; } }
+function orientLabel() { const b = gid('navOrient'); if (b) { b.innerHTML = icon('north', 18) + (settings.orient === 'heading' ? '車頭朝上' : '北朝上'); b.title = '切換地圖方向'; } }
 export function stopFollow() { if (State.nav && State.nav.follow) { State.nav.follow = false; const b = gid('navRecenter'); if (b) b.hidden = false; } }
 
 // ---------- 開始／結束 ----------
@@ -234,7 +247,7 @@ export function startNavigation() {
   State.nav = { engine, gps, voice, follow: true, fix: null, state: null, vk, first: true, rerouteBusy: false, planKey: ['shortest', 'pref'].includes(State.activeKey) ? State.activeKey : 'fastest' };   // 重新規劃沿用出發時選的路線種類
   for (const it of State.routeSet) it.visible = it.key === State.activeKey;                                // 導航中只顯示目前路線
   document.body.classList.add('navigating'); if (typeof CustomEvent !== 'undefined' && document.dispatchEvent) document.dispatchEvent(new CustomEvent('navstate', { detail: 'start' })); gid('navUI').hidden = false; watchTop(); gid('navRecenter').hidden = true; gid('navVoicePanel').hidden = true;
-  engine.on((type, s) => { State.nav.state = engine.state; if (ann) ann.onNav(type, s); if (type === 'reroute-request') requestReroute(s.fix); if (type === 'arrived') toast('已抵達目的地'); if (type === 'step-passed' && s.passed && s.passed.turnType === 'waypoint') { State.viaDone = Math.max(State.viaDone || 0, s.passed.wp || (State.viaDone || 0) + 1); toast(`已抵達途經點 ${s.passed.wp || ''}${s.passed.roadName ? '：' + s.passed.roadName : ''}`); } if (State.nav && State.nav.trip && (type === 'arrived' || type === 'offroute' || type === 'back-on-route')) State.nav.trip.event(Date.now(), type); if (type !== 'update') scheduleRender(); refreshUI(); });
+  engine.on((type, s) => { State.nav.state = engine.state; if (ann) ann.onNav(type, s); if (type === 'reroute-request') requestReroute(s.fix); if (type === 'arrived') toast(['已抵達目的地', VoiceTemplates.sideText(s.next)].filter(Boolean).join('，')); if (type === 'step-passed' && s.passed && s.passed.turnType === 'waypoint') { State.viaDone = Math.max(State.viaDone || 0, s.passed.wp || (State.viaDone || 0) + 1); toast(`已抵達途經點 ${s.passed.wp || ''}${s.passed.roadName ? '：' + s.passed.roadName : ''}`); } if (State.nav && State.nav.trip && (type === 'arrived' || type === 'offroute' || type === 'back-on-route')) State.nav.trip.event(Date.now(), type); if (type !== 'update') scheduleRender(); refreshUI(); });
   const H = hist(), smoother = new EtaSmoother(), vkm = vk0 === 'bus' ? 'car' : vk0;
   State.nav.trip = new TripLog({ vehicle: vkm, routeM: Math.round(route.distance || 0) });
   State.nav.cam = new CameraController({ vk: vkm, mode: settings.orient, tilt: settings.tilt });
@@ -272,7 +285,7 @@ export function endNavigation() {
   n.engine.stop(); n.gps.stop(); if (voice) { voice.setEnabled(false); voice = null; } ann = null; releaseWakeLock();
   clearInterval(n.tick); if (n.compass) n.compass.stop(); if (edgeHist) edgeHist.save(); State.lastTrip = n.trip; State.cam = null; n.tiltApplied = null; applyTilt(0, 0.62);
   if (n.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(n.raf);
-  State.nav = null; document.body.classList.remove('navigating'); if (typeof CustomEvent !== 'undefined' && document.dispatchEvent) document.dispatchEvent(new CustomEvent('navstate', { detail: 'end' })); gid('navUI').hidden = true; rm('navMarker'); applyBrowseCamera(); scheduleRender();   // 回到瀏覽模式的旋轉／3D 設定
+  State.nav = null; document.body.classList.remove('navigating'); if (typeof CustomEvent !== 'undefined' && document.dispatchEvent) document.dispatchEvent(new CustomEvent('navstate', { detail: 'end' })); gid('navUI').hidden = true; if (gid('navStepList')) gid('navStepList').hidden = true; rm('navMarker'); applyBrowseCamera(); scheduleRender();   // 回到瀏覽模式的旋轉／3D 設定
 }
 async function acquireWakeLock() { try { if (navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); } } catch { /* 不支援或被拒：導航仍可進行，但螢幕可能自動關閉 */ } }
 function releaseWakeLock() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
@@ -297,13 +310,15 @@ export function init() {
   if (typeof window !== 'undefined') window.__nav = { routeLL: () => (State.currentRoute ? State.currentRoute.coords.map(([x, y]) => { const [lo, la] = worldToLonLat(x, y); return [la, lo]; }) : null), status: () => (State.nav ? State.nav.engine.status : 'idle'), reroutes: () => (State.nav ? State.nav.reroutes || 0 : 0), loadInfo: () => State.loadInfo || null, dbg: () => { const s = State.nav && State.nav.state; return s ? [Math.round(s.offsetM), s.heading == null ? 'h-' : Math.round(s.heading), s.bearing == null ? 'b-' : Math.round(s.bearing), s.speed == null ? 'v-' : s.speed.toFixed(1)].join('/') : ''; } };
   Object.assign(settings, { voiceOn: navStore.get('voiceOn', true), rate: navStore.get('rate', 1), volume: navStore.get('volume', 1), promptScale: navStore.get('promptScale', 1), smooth: navStore.get('smooth', true), orient: navStore.get('orient', 'heading'), tilt: navStore.get('tilt', true) });
   gid('vOn').checked = settings.voiceOn; gid('vRate').value = settings.rate; gid('vVol').value = settings.volume; gid('vDist').value = String(settings.promptScale); if (gid('navSmooth')) gid('navSmooth').checked = settings.smooth; if (gid('navTilt')) gid('navTilt').checked = settings.tilt; orientLabel();
+  paintIcons(); if (gid('navSteps')) gid('navSteps').addEventListener('click', () => toggleStepList());
+  if (gid('navStepList')) gid('navStepList').addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-close]')) toggleStepList(false); });
   gid('startNav').addEventListener('click', startNavigation);
   const nm = gid('navMore'); if (nm && nm.addEventListener) nm.addEventListener('click', () => { const b = gid('navBottom'); if (b && b.classList) { const v = b.classList.toggle('show-more'); nm.setAttribute('aria-expanded', String(v)); } });
   gid('myLoc').addEventListener('click', useMyLocation);
   gid('navEnd').addEventListener('click', endNavigation);
   gid('navPause').addEventListener('click', () => { const n = State.nav; if (!n) return; if (n.engine.paused) { n.engine.resume(); } else { n.engine.pause(); if (voice) voice._cancel(); } refreshUI(); });
   gid('navRepeat').addEventListener('click', () => { if (voice && !voice.repeat()) toast('目前沒有可重複的提示'); });
-  gid('navVoiceBtn').addEventListener('click', () => { const p = gid('navVoicePanel'); p.hidden = !p.hidden; });
+  gid('navVoiceBtn').addEventListener('click', () => { const p = gid('navVoicePanel'); p.hidden = !p.hidden; if (!p.hidden) toggleStepList(false); });
   if (gid('navOrient')) gid('navOrient').addEventListener('click', async () => {                     // 北朝上 ↔ 車頭朝上
     settings.orient = settings.orient === 'heading' ? 'north' : 'heading'; navStore.set('orient', settings.orient); orientLabel();
     const n = State.nav; if (n && n.cam) { n.cam.setMode(settings.orient); if (settings.orient === 'heading' && !n.compass) { n.compass = new Compass(); n.compass.start(); } kick(); }

@@ -18,6 +18,8 @@ abstract final class VoiceText {
 
   static String action(NavStep st) {
     final d = st.dir == 'left' ? '左' : st.dir == 'right' ? '右' : '';
+    if (st.isExit) return '靠${d.isEmpty ? '右' : d}走出口';
+    if (st.merge) return '匯入主線';
     return switch (st.type) {
       'arrive' => '抵達目的地',
       'waypoint' => '抵達途經點${st.waypoint > 0 ? ' ${st.waypoint}' : ''}',
@@ -30,7 +32,12 @@ abstract final class VoiceText {
     };
   }
 
-  static String _into(NavStep st) => st.road.isNotEmpty ? '，進入${st.road}' : '';
+  /// 出口編號與名稱（沒有登錄就是空字串）。
+  static String exitName(NavStep st) => [st.exitRef, st.exitName].where((x) => x.isNotEmpty).join(' ');
+  static String side(NavStep? st) => switch (st?.side) { 'left' => '目的地在左側', 'right' => '目的地在右側', _ => '' };
+  static String arrived(NavStep? st) => ['您已抵達目的地', side(st)].where((x) => x.isNotEmpty).join('，');
+  static String _where(NavStep st) => exitName(st).isNotEmpty ? '，${exitName(st)}' : st.road.isNotEmpty ? '，進入${st.road}' : '';
+  static String _into(NavStep st) => '${_where(st)}${st.to.isEmpty ? '' : '，往${st.to.take(2).join('、')}'}';
   static String _at(NavStep st) => st.road.isNotEmpty ? '，${st.road}' : '';
   static String _lane(NavStep st) => st.lanes != null && st.lanes!.fromOsm && st.lanes!.text.isNotEmpty ? '，${st.lanes!.text}' : ''; // 推估的車道只顯示、不念
   static String ahead(NavStep st, double d) => switch (st.type) {
@@ -41,7 +48,7 @@ abstract final class VoiceText {
   static String now(NavStep st) => switch (st.type) {
         'waypoint' => '即將抵達途經點${_at(st)}',
         'arrive' => '即將抵達目的地',
-        _ => '現在${action(st)}${_into(st)}',
+        _ => '現在${action(st)}${st.isExit && exitName(st).isEmpty ? '' : _where(st)}',
       };
   static String start(double total, double remS, String road) => '開始導航，${road.isNotEmpty ? '沿$road行駛，' : ''}全程約${dist(total)}，預計${minutes(remS)}';
 }
@@ -114,7 +121,7 @@ class Announcer {
       case NavEvent.backOnRoute:
         say('已回到路線上', 2, 'back');
       case NavEvent.arrived:
-        speak(const Announcement('您已抵達目的地', 3, 'arrived', clearsQueue: true));
+        speak(Announcement(VoiceText.arrived(s.next?.step), 3, 'arrived', clearsQueue: true));
       case NavEvent.stepPassed:
         if (passed?.step.type == 'waypoint') say('已抵達途經點，繼續前往下一站', 3, 'wp-${passed!.step.waypoint}');
       case NavEvent.update:

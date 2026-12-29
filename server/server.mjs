@@ -6,6 +6,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { createMysqlLookup } from './lookup/mysql-lookup.mjs';
+import { roadSearchLoader } from './lookup/road-search.mjs';
 import { readFileSync, existsSync, watch } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -70,6 +71,12 @@ export function createApp(cfg, opts = {}) {
   const lookup = opts.lookup || (cfg.lookup && cfg.lookup.mysql ? createMysqlLookup({ info: () => (engine.osmInfo ? engine.osmInfo() : null), timeoutMs: cfg.lookup.timeoutMs,
     open: async () => (await import('../tools/_mysql.mjs')).openMysql({ prefix: 'LOOKUP_DB_', database: cfg.lookup.database, connections: 6, connectTimeoutMs: 3000 }) }) : null);
   const viaDb = op => async q => (lookup && await lookup[op](q)) || engine[op](q);
+  // v1.28 路名、路口、門牌：道路圖資料夾有 roads.twrix 時在主執行緒直接查（數毫秒）；沒有就用原本的路名搜尋
+  const roads = opts.roads || roadSearchLoader({ dir: () => { if (!cfg.osm || !cfg.osm.enabled) return null; try { return path.join(cfg.osm.dir, JSON.parse(readFileSync(path.join(cfg.osm.dir, 'current.json'), 'utf8')).dir); } catch { return null; } } });
+  const nearOf = q => { if (!q.near) return null; const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(String(q.near)); if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) throw new ApiError(400, 'BAD_COORD', 'near 需要「緯度,經度」（WGS84）', { got: q.near }); return [+m[1], +m[2]]; };
+  const text = (v, name) => { const s = String(v ?? '').trim(); if (!s) throw new ApiError(400, 'MISSING_PARAM', '缺少參數 ' + name); if (s.length > 100) throw new ApiError(400, 'BAD_PARAM', name + ' 最多 100 個字'); return s; };
+  const roadSearch = q => { const S = roads.get(); return S ? { data: S.search(text(q.q, 'q'), { near: nearOf(q), limit: q.limit }), cached: false } : osmCall('search', q, viaDb('osmSearch')); };
+  const roadDetail = q => { const S = roads.get(), name = text(q.name, 'name'); if (!S) throw new ApiError(503, 'ROADS_NOT_READY', '伺服器沒有路名索引；請執行 npm run osm:roads'); const d = S.detail(name, { area: String(q.area || ''), near: nearOf(q) }); if (!d) throw new ApiError(404, 'ROAD_NOT_FOUND', '找不到這條路'); return { data: d }; };
   const API = {
     'GET /api/v1/health': () => ({ data: health() }),
     'GET /api/v1/osm/info': () => ({ data: engine.osmInfo ? engine.osmInfo() : { loaded: false } }),
@@ -99,7 +106,7 @@ export function createApp(cfg, opts = {}) {
     // v1.15 即時路況（TDX 路況資訊 v2）：bbox＝地圖圖層；沒有 bbox＝狀態與統計。快取 1 分鐘
     'GET /api/v1/traffic/flow': q => osmCall('trafficFlow', { ...q, _t: String(Math.floor(Date.now() / 60e3)) }, engine.osmTrafficFlow),
     'GET /api/v1/traffic/events': q => engine.osmTrafficEvents(q).then(d => ({ data: d })),
-    'GET /api/v1/osm/search': q => osmCall('search', q, viaDb('osmSearch')),
+    'GET /api/v1/osm/search': roadSearch, 'GET /api/v1/osm/road': roadDetail,
     'POST /api/v1/admin/reload': (q, req) => {
       if (!cfg.adminToken || req.headers.authorization !== 'Bearer ' + cfg.adminToken) throw new ApiError(401, 'UNAUTHORIZED', '需要 ADMIN_TOKEN');
       return engine.osmLoad(cfg).catch(e => ({ loaded: false, error: e.message })).then(o => { cache.clear(); tiles.clear(); return { data: { reloaded: true, osm: o } }; });
@@ -112,7 +119,7 @@ export function createApp(cfg, opts = {}) {
     const o = engine.osmInfo ? engine.osmInfo() : { loaded: false };
     return { status: o.loaded ? 'ok' : 'loading', version: pkg.version, uptimeS: Math.round((Date.now() - started) / 1000),
       osm: o,
-      tdx: { configured: tdx.configured, source: src, proxyBase: 'tdx' }, traffic: { pollMin: cfg.traffic ? cfg.traffic.pollMin : 0 }, compute: engine.stats(), lookup: lookup ? lookup.stats() : { backend: 'memory' },
+      tdx: { configured: tdx.configured, source: src, proxyBase: 'tdx' }, traffic: { pollMin: cfg.traffic ? cfg.traffic.pollMin : 0 }, compute: engine.stats(), lookup: lookup ? lookup.stats() : { backend: 'memory' }, roads: roads.info(),
       cache: { entries: cache.size, hits: counters.cacheHits, sharedInflight: dedupe.shared, static: stat.stats(), tdx: tdx.stats },
       realtime: rtCache.v ? { ...rtCache.v.stats, entries: rtCache.v.size, callsLastMin: rtCache.v.callsLastMin(), maxCallsPerMin: cfg.realtime.maxCallsPerMin } : null };
   }

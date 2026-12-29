@@ -7,7 +7,7 @@ Map<String, dynamic> _m(Object? v) => (v as Map? ?? const {}).cast<String, dynam
 List<LatLon> _coords(Object? v) => [for (final p in v as List? ?? const []) LatLon.fromLonLat(p as List)];
 
 class Place {
-  const Place({required this.name, required this.at, this.id, this.kind, this.icon = 'pin', this.address, this.openText, this.open, this.hours, this.phone, this.website, this.nearRoad, this.isMyLocation = false});
+  const Place({required this.name, required this.at, this.id, this.kind, this.icon = 'pin', this.address, this.openText, this.open, this.hours, this.phone, this.website, this.nearRoad, this.isMyLocation = false, this.approx = false});
   final String name;
   final LatLon at;
 
@@ -16,10 +16,27 @@ class Place {
   final String icon;
   final bool isMyLocation;
 
+  /// 沒有這個門牌，回傳的是最接近的一個。
+  final bool approx;
+
+  /// 有行政區的道路：可以再選路口。
+  bool get hasCrossings => icon == 'road' && address != null;
+  bool get isPrecise => icon == 'door' || icon == 'crossing';
+
   factory Place.fromPoi(Map<String, dynamic> j) => Place(
         id: _s(j['id']), name: _s(j['name']) ?? _s(j['categoryLabel']) ?? '地點', at: LatLon(_d(j['lat'])!, _d(j['lon'])!), kind: _s(j['categoryLabel']), icon: _s(j['icon']) ?? 'pin',
         address: _s(j['address']), open: _s(j['open']), openText: _s(j['openText']), hours: _s(j['hours']), phone: _s(j['phone']), website: _s(j['website']), nearRoad: _s(j['nearRoad']),
       );
+
+  /// osm/search 的一筆（道路、路口、門牌）。舊版伺服器沒有 kind、area。
+  factory Place.fromRoad(Map<String, dynamic> j) {
+    final kind = _s(j['kind']) ?? 'road', m = _d(j['lengthM']);
+    return Place(
+      name: _s(j['name']) ?? '道路', at: LatLon(_d(j['lat'])!, _d(j['lon'])!), address: _s(j['area']), approx: j['approx'] == true,
+      kind: switch (kind) { 'address' => '門牌', 'crossing' => '路口', _ => m == null || m <= 0 ? '道路' : '道路（全長 ${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)} 公里' : '${m.round()} 公尺'}）' },
+      icon: switch (kind) { 'address' => 'door', 'crossing' => 'crossing', _ => 'road' },
+    );
+  }
 
   /// 存在手機裡的只有名稱、座標、類別與地點代碼。
   Map<String, dynamic> toStored() => {'name': name, 'lat': at.lat, 'lon': at.lon, 'id': ?id, 'kind': ?kind, 'icon': icon};
