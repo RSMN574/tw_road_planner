@@ -19,6 +19,7 @@ import { icon, paintIcons, turnIcon } from './ui-icons.js';
 import { drawRoute } from './render-route.js';
 import { showStatus } from './ui-panels.js';
 import { setPoint } from './ui-search.js';
+import { highwayAhead, highwayBadge, highwayPick, highwayTitle } from './highway.js';
 import { laneHtml, laneNote, lanesVisible } from './lanes.js';
 import { vehicleForMode, vehicleSvg } from './vehicle-icons.js';
 import { navVehiclePref } from './map-look.js';
@@ -27,7 +28,7 @@ import { osmNameFor, osmOn, osmPoint, osmReroute } from './osm.js';
 const gid = id => document.getElementById(id), rm = id => { const e = gid(id); if (e && e.remove) e.remove(); };
 const navTxt = {}, setText = (id, v) => { if (navTxt[id] !== v) { navTxt[id] = v; const e = gid(id); if (e) e.textContent = v; } };    // 只在內容改變時才動 DOM
 const navStore = { get(k, d) { try { const v = localStorage.getItem('nav.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('nav.' + k, JSON.stringify(v)); } catch {} } };
-export const settings = { voiceOn: true, rate: 1, volume: 1, promptScale: 1, smooth: true, orient: 'heading', tilt: true };
+export const settings = { voiceOn: true, rate: 1, volume: 1, promptScale: 1, smooth: true, orient: 'heading', tilt: true, highway: true };
 let voice = null, ann = null, wakeLock = null, bound = false, edgeHist = null;
 const hist = () => edgeHist || (edgeHist = new EdgeHistory());                                    // 本機路段歷史速度（第一次導航時才讀取）
 
@@ -155,7 +156,7 @@ function refreshUI() {
   const sg = !msg && s.next && (s.next.exit || s.next.to) ? s.next : null, sk = sg ? VoiceTemplates.exitName(sg) + '|' + (sg.to || []).join() + (sg.ref || []).join() : '', se = gid('navSign');
   if (se && se.dataset && se.dataset.k !== sk) { se.dataset.k = sk; se.hidden = !sg; se.innerHTML = sg ? signHtml(sg) : ''; }
   const on = !msg && s.offsetM <= 25 ? roadNow(n) : '', nn = gid('navNow'); if (nn) { setText('navNow', on); nn.hidden = !on; }
-  drawStepList(); placeChips();
+  drawStepList(); placeChips(); drawHighway(!!msg);
   setText('navThen', !msg && s.after ? `接著：${VoiceTemplates.action(s.after)}${s.after.roadName ? '・' + s.after.roadName : ''}` : '');
   const ls = !msg && lanesVisible(s.next, s.distToNext, s.speed) ? s.next.lanes : null, lk = ls ? JSON.stringify(ls) : '', le = gid('navLanes');   // v1.27 車道
   if (le && le.dataset.k !== lk) { le.dataset.k = lk; le.hidden = !ls; le.innerHTML = ls ? laneHtml(ls) + (laneNote(ls) ? `<small>${esc(laneNote(ls))}</small>` : '') : ''; }
@@ -169,7 +170,23 @@ function drawStepList(force) {
   const box = gid('navStepList'), n = State.nav; if (!box || box.hidden || !n || !n.state) return; const e = n.engine, from = e.nextIdx || 0, L = (e.steps || []).slice(from), d0 = n.state.distToNext, k = `${n.reroutes || 0}|${from}|${Math.round(d0 / 50)}`; if (!force && box.dataset.k === k) return; box.dataset.k = k;
   box.innerHTML = `<div class="nl-head"><b>接下來 ${L.length} 個步驟</b><button type="button" class="ds-icon-btn" data-close="1" aria-label="關閉步驟清單">${icon('close', 20)}</button></div><ol>` + L.map((st, i) => `<li${i ? '' : ' class="cur" aria-current="step"'}><span class="nl-ic">${icon(turnIcon(st), 26)}</span><span class="nl-t"><b>${esc(VoiceTemplates.action(st))}${st.roadName && !st.exit ? `　${esc(st.roadName)}` : ''}</b>${st.exit || st.to ? `<span class="nav-sign">${signHtml(st)}</span>` : ''}${st.side ? `<small>${VoiceTemplates.sideText(st)}</small>` : ''}</span><span class="nl-d">${fmtDist(Math.max(0, d0 + (st.dist != null && L[0].dist != null ? st.dist - L[0].dist : 0)))}</span></li>`).join('') + '</ol>';
 }
-function toggleStepList(on) { const b = gid('navStepList'); if (!b) return; b.hidden = on === undefined ? !b.hidden : !on; const p = gid('navVoicePanel'); if (!b.hidden && p) p.hidden = true; drawStepList(true); }
+// v1.29 國道與快速公路：前方的出口、系統交流道、服務區。點一下展開全部；放得下幾筆就先顯示幾筆
+let hwOpen = false;
+const HW_ROW = 46, HW_HEAD = 38;
+function drawHighway(off) {
+  const box = gid('navHighway'), n = State.nav; if (!box) return; const list = n && State.currentRoute && State.currentRoute._osm && State.currentRoute._osm.highway, busy = ['navStepList', 'navVoicePanel'].some(id => gid(id) && !gid(id).hidden);
+  let A = [], L = []; if (list && settings.highway && !off && !busy && n.state && n.state.offsetM <= 25) {
+    const e = n.engine, tr = e.track, md = e.model; A = highwayAhead(list, i => md.distAt(tr.cum[Math.min(i, tr.n - 1)]), md.distAt(n.state.s));
+    const c = gid('navChips'), sp = gid('navSpeed'), top = c ? c.offsetTop + c.offsetHeight + 8 : 200, room = (sp ? sp.offsetTop : 400) - top - HW_HEAD - 12, fit = Math.max(0, Math.floor(room / HW_ROW)); box.style.top = top + 'px'; box.style.maxHeight = Math.max(0, room + HW_HEAD) + 'px';
+    L = fit < 1 ? [] : hwOpen ? A : highwayPick(A, Math.min(3, fit));
+  }
+  box.hidden = !L.length; const k = L.map(x => x.index + ':' + fmtDist(x.left)).join('|') + (hwOpen ? '+' : '-') + A.length; if (box.dataset.k === k) return; box.dataset.k = k; if (!L.length) { hwOpen = false; return; }
+  const row = x => `<li class="hw-${x.kind}${x.take ? ' hw-take' : ''}"><b class="hw-b">${esc(highwayBadge(x))}</b><span class="hw-t"><b>${esc(x.name || '出口')}</b>${x.take ? '<small>從這裡下去</small>' : x.to ? `<small>往 ${esc(x.to.join('・'))}</small>` : ''}</span><span class="hw-d">${fmtDist(x.left)}</span></li>`;
+  const y = box.querySelector && box.querySelector('ol') ? box.querySelector('ol').scrollTop : 0;
+  box.innerHTML = `<button type="button" class="hw-h" data-hw="1" aria-expanded="${hwOpen}" ${A.length > L.length || hwOpen ? '' : 'disabled'}><b>${esc(highwayTitle(A))}</b><span>${hwOpen ? '收合' : A.length > L.length ? `全部 ${A.length} 個` : ''}</span></button><ol>${L.map(row).join('')}</ol>`;
+  if (hwOpen && y) box.querySelector('ol').scrollTop = y;
+}
+function toggleStepList(on) { const b = gid('navStepList'); if (!b) return; b.hidden = on === undefined ? !b.hidden : !on; const p = gid('navVoicePanel'); if (!b.hidden && p) p.hidden = true; drawStepList(true); refreshUI(); }
 // 轉向卡高度會變（車道、接著）：下面的 GPS 狀態列跟著移動
 let chipsTop = 0, topWatch = null;
 function watchTop() { if (!topWatch && typeof ResizeObserver !== 'undefined' && gid('navTop')) { topWatch = new ResizeObserver(placeChips); topWatch.observe(gid('navTop')); if (gid('navBottom')) topWatch.observe(gid('navBottom')); } }
@@ -308,8 +325,8 @@ export function init() {
   if (bound) return; bound = true;
   // 診斷用（DevTools／自動化量測）：目前路線的經緯度、導航狀態。不影響功能。
   if (typeof window !== 'undefined') window.__nav = { routeLL: () => (State.currentRoute ? State.currentRoute.coords.map(([x, y]) => { const [lo, la] = worldToLonLat(x, y); return [la, lo]; }) : null), status: () => (State.nav ? State.nav.engine.status : 'idle'), reroutes: () => (State.nav ? State.nav.reroutes || 0 : 0), loadInfo: () => State.loadInfo || null, dbg: () => { const s = State.nav && State.nav.state; return s ? [Math.round(s.offsetM), s.heading == null ? 'h-' : Math.round(s.heading), s.bearing == null ? 'b-' : Math.round(s.bearing), s.speed == null ? 'v-' : s.speed.toFixed(1)].join('/') : ''; } };
-  Object.assign(settings, { voiceOn: navStore.get('voiceOn', true), rate: navStore.get('rate', 1), volume: navStore.get('volume', 1), promptScale: navStore.get('promptScale', 1), smooth: navStore.get('smooth', true), orient: navStore.get('orient', 'heading'), tilt: navStore.get('tilt', true) });
-  gid('vOn').checked = settings.voiceOn; gid('vRate').value = settings.rate; gid('vVol').value = settings.volume; gid('vDist').value = String(settings.promptScale); if (gid('navSmooth')) gid('navSmooth').checked = settings.smooth; if (gid('navTilt')) gid('navTilt').checked = settings.tilt; orientLabel();
+  Object.assign(settings, { voiceOn: navStore.get('voiceOn', true), rate: navStore.get('rate', 1), volume: navStore.get('volume', 1), promptScale: navStore.get('promptScale', 1), smooth: navStore.get('smooth', true), orient: navStore.get('orient', 'heading'), tilt: navStore.get('tilt', true), highway: navStore.get('highway', true) });
+  gid('vOn').checked = settings.voiceOn; gid('vRate').value = settings.rate; gid('vVol').value = settings.volume; gid('vDist').value = String(settings.promptScale); if (gid('navSmooth')) gid('navSmooth').checked = settings.smooth; if (gid('navTilt')) gid('navTilt').checked = settings.tilt; if (gid('navHw')) gid('navHw').checked = settings.highway; orientLabel();
   paintIcons(); if (gid('navSteps')) gid('navSteps').addEventListener('click', () => toggleStepList());
   if (gid('navStepList')) gid('navStepList').addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-close]')) toggleStepList(false); });
   gid('startNav').addEventListener('click', startNavigation);
@@ -318,7 +335,8 @@ export function init() {
   gid('navEnd').addEventListener('click', endNavigation);
   gid('navPause').addEventListener('click', () => { const n = State.nav; if (!n) return; if (n.engine.paused) { n.engine.resume(); } else { n.engine.pause(); if (voice) voice._cancel(); } refreshUI(); });
   gid('navRepeat').addEventListener('click', () => { if (voice && !voice.repeat()) toast('目前沒有可重複的提示'); });
-  gid('navVoiceBtn').addEventListener('click', () => { const p = gid('navVoicePanel'); p.hidden = !p.hidden; if (!p.hidden) toggleStepList(false); });
+  gid('navVoiceBtn').addEventListener('click', () => { const p = gid('navVoicePanel'); p.hidden = !p.hidden; if (!p.hidden) toggleStepList(false); refreshUI(); });
+  if (gid('navHighway')) gid('navHighway').addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-hw]')) { hwOpen = !hwOpen; refreshUI(); } });
   if (gid('navOrient')) gid('navOrient').addEventListener('click', async () => {                     // 北朝上 ↔ 車頭朝上
     settings.orient = settings.orient === 'heading' ? 'north' : 'heading'; navStore.set('orient', settings.orient); orientLabel();
     const n = State.nav; if (n && n.cam) { n.cam.setMode(settings.orient); if (settings.orient === 'heading' && !n.compass) { n.compass = new Compass(); n.compass.start(); } kick(); }
@@ -328,9 +346,9 @@ export function init() {
     try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(t.toJSON())], { type: 'application/json' })); a.download = `trip-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) { toast('無法下載：' + e.message); }
   });
   gid('navRecenter').addEventListener('click', () => { const n = State.nav; if (!n) return; n.follow = true; gid('navRecenter').hidden = true; if (n.disp) followToWorld(n.disp.x, n.disp.y); else if (n.fix) followTo(n.fix); setNavZoom(); scheduleRender(); });
-  const upd = () => { settings.voiceOn = gid('vOn').checked; settings.rate = +gid('vRate').value; settings.volume = +gid('vVol').value; settings.promptScale = +gid('vDist').value; if (gid('navSmooth')) settings.smooth = gid('navSmooth').checked; if (gid('navTilt')) { settings.tilt = gid('navTilt').checked; if (State.nav && State.nav.cam) State.nav.cam.tiltOn = settings.tilt; } for (const k of Object.keys(settings)) navStore.set(k, settings[k]);
+  const upd = () => { settings.voiceOn = gid('vOn').checked; settings.rate = +gid('vRate').value; settings.volume = +gid('vVol').value; settings.promptScale = +gid('vDist').value; if (gid('navSmooth')) settings.smooth = gid('navSmooth').checked; if (gid('navHw')) settings.highway = gid('navHw').checked; if (gid('navTilt')) { settings.tilt = gid('navTilt').checked; if (State.nav && State.nav.cam) State.nav.cam.tiltOn = settings.tilt; } for (const k of Object.keys(settings)) navStore.set(k, settings[k]);
     if (voice) { voice.setEnabled(settings.voiceOn); voice.setRate(settings.rate); voice.setVolume(settings.volume); } if (ann) ann.setProfile(State.nav ? State.nav.vk : 'car', settings.promptScale); };
-  for (const id of ['vOn', 'vRate', 'vVol', 'vDist', 'navSmooth', 'navTilt']) if (gid(id)) gid(id).addEventListener('change', upd);
+  for (const id of ['vOn', 'vRate', 'vVol', 'vDist', 'navSmooth', 'navTilt', 'navHw']) if (gid(id)) gid(id).addEventListener('change', upd);
   gid('vTest').addEventListener('click', () => { if (voice) voice.speak({ text: '語音測試，前方兩百公尺，右轉，進入中港路', priority: 2, key: 'test:' + Date.now(), force: true }); else toast('開始導航後才能測試語音（瀏覽器要求在操作中啟用語音）'); });
   document.addEventListener('visibilitychange', () => {
     const n = State.nav; if (!n) return;

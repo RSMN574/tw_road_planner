@@ -219,11 +219,11 @@ export function osmRoute(q) {
     const r = via.length ? routeVia(pts, { profile: key, metric: kind === 'shortest' ? 'distance' : 'time', heading, at, overlay }) : R.route({ from, to, profile: key, metric: kind === 'shortest' ? 'distance' : 'time', heading, at, overlay });
     if (r.error) { if (kind === 'fastest') throw new ApiError(r.error === 'NO_NEARBY_ROAD' ? 422 : 404, r.error, r.message, r.snap ? { snap: r.snap } : undefined); continue; }
     if (kind === 'shortest' && out[0] && out[0]._arcs === r.arcs.join(',')) { out[0].alsoShortest = true; continue; }   // 最短＝最快：只回一條
-    const lanes = bool(q.steps, true) && bool(q.lanes, true) ? laneGuide().forRoute(r, key) : [], signs = bool(q.steps, true) ? signGuide().forRoute(r) : [], side = arrivalSide(r.coords, to);   // lanes=0：不附車道
+    const lanes = bool(q.steps, true) && bool(q.lanes, true) ? laneGuide().forRoute(r, key) : [], signs = bool(q.steps, true) ? signGuide().forRoute(r) : [], hw = bool(q.steps, true) ? signGuide().highway(r) : [], side = arrivalSide(r.coords, to);   // lanes=0：不附車道
     out.push({ key: kind, label: LABEL[kind], ok: true, distanceM: r.distanceM, durationS: r.durationS, driveS: r.driveS, delayS: r.delayS, estimate: ESTIMATE,
       geometry: r.coords.map(([lo, la]) => [r6(lo), r6(la)]), roads: r.roads, ways: r.ways.map(w => ({ name: w.name, ref: w.ref, highway: w.highway, m: w.m, limitKmh: w.limitKmh, limitSrc: w.limitSrc })),
       steps: bool(q.steps, true) ? trimSteps(r.steps.map((s, i) => ({ ...s, at: s.at ? [r6(s.at[0]), r6(s.at[1])] : undefined, ...(signs[i] || {}), ...(lanes[i] ? { lanes: lanes[i] } : {}), ...(s.type === 'arrive' && side ? { side } : {}) }))) : undefined,
-      timing: r.timing, legs: r.legs, flow: flowOfRoute(r), speedLimits: speedLimits().forRoute(r, mode, at ?? departMs(q.depart)), signals: r.signals, ferries: r.ferries, warnings: r.warnings, snap: r.snap, conditionalRestrictionsIgnored: r.conditionalRestrictionsIgnored, conditionalRestrictions: r.conditionalRestrictions, events: r.events && r.events.length ? r.events : undefined, _arcs: r.arcs.join(',') });
+      highway: hw.length ? hw : undefined, timing: r.timing, legs: r.legs, flow: flowOfRoute(r), speedLimits: speedLimits().forRoute(r, mode, at ?? departMs(q.depart)), signals: r.signals, ferries: r.ferries, warnings: r.warnings, snap: r.snap, conditionalRestrictionsIgnored: r.conditionalRestrictionsIgnored, conditionalRestrictions: r.conditionalRestrictions, events: r.events && r.events.length ? r.events : undefined, _arcs: r.arcs.join(',') });
   }
   for (const o of out) delete o._arcs;
   const notes = []; if (kinds.length === 1 && bool(alt, true)) notes.push(`直線距離 ${Math.round(crowKm)} km：長距離只提供最快路線（最短距離路線通常繞山路、小路）`);

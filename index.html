@@ -90,6 +90,7 @@
   <div id="navTop" role="status" aria-live="polite"><div id="navArrow" aria-label=""></div><div class="txt"><div id="navDist">—</div><div id="navRoad"></div><div id="navSign" hidden></div><div id="navLanes" hidden></div><div id="navThen"></div></div></div>
   <div id="navChips"><span id="navNow" hidden></span><span id="gpsChip" data-s="idle">GPS 未啟動</span><button id="navOrient" type="button">車頭朝上</button></div>
   <div id="navMsg" hidden></div>
+  <div id="navHighway" role="region" aria-label="前方的出口與服務區" hidden></div>
   <div id="navStepList" role="dialog" aria-label="接下來的步驟" hidden></div>
   <div id="navSpeed" role="status" aria-live="off"><div class="ns-cur"><b id="nsKmh">—</b><small>km/h</small></div><div class="ns-lim" id="nsLim"></div><div class="ns-meta"><span id="nsRoad"></span><small id="nsMeta">等待 GPS</small><small id="nsWarn" hidden></small></div></div>
   <button id="navRecenter" type="button" hidden data-ic="locate">回到定位</button>
@@ -100,6 +101,7 @@
     <label>提示距離 <select id="vDist"><option value="0.6">近</option><option value="1" selected>標準</option><option value="1.5">遠</option></select></label>
     <label><input type="checkbox" id="navSmooth" checked> 箭頭平滑移動（關閉較省電）</label>
     <label><input type="checkbox" id="navTilt" checked> 行進中傾斜視角（3D）</label>
+    <label><input type="checkbox" id="navHw" checked> 國道顯示前方出口與服務區</label>
     <button id="navLog" type="button" data-ic="download">下載行程紀錄</button>
     <button id="vTest" type="button">測試語音</button>
   </div>

@@ -58,6 +58,7 @@ class SettingsPage extends StatelessWidget {
         ListTile(enabled: s.voice, title: const Text('試聽'), leading: const TwIcon('volume'), onTap: () => app.voice.say(const Announcement('前方200公尺，右轉，進入臺灣大道', 3, 'test'), force: true)),
         SwitchListTile(value: s.headingUp, onChanged: s.setHeadingUp, title: const Text('車頭朝上'), subtitle: const Text('關閉時固定北方朝上')),
         SwitchListTile(value: s.tilt, onChanged: s.headingUp ? s.setTilt : null, title: const Text('行駛時傾斜地圖')),
+        SwitchListTile(value: s.highway, onChanged: s.setHighway, title: const Text('國道顯示前方出口與服務區')),
         ]),
         head('常用地點'),
         GlassGroup(children: [saved(true), saved(false)]),

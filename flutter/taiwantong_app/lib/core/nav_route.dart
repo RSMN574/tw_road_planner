@@ -78,6 +78,29 @@ class RouteWay {
   String get label => name.isNotEmpty ? name : ref;
 }
 
+/// 國道或快速公路沿途的一個出口、系統交流道或服務區（伺服器只回傳 OSM 有登錄的）。
+class HighwayPoint {
+  const HighwayPoint({required this.index, required this.from, required this.kind, this.ref = '', this.name = '', this.to = const [], this.road = '', this.bound = '', this.take = false});
+
+  /// 路線座標序號；[from]＝這一段快速道路的起點。
+  final int index, from;
+
+  /// exit、system、service。
+  final String kind;
+  final String ref, name, road, bound;
+  final List<String> to;
+
+  /// 這條路線就從這裡下去。
+  final bool take;
+  bool get isService => kind == 'service';
+  String get badge => isService ? '服務區' : ref.isEmpty ? '出口' : ref;
+
+  factory HighwayPoint.fromJson(Map<String, dynamic> j) => HighwayPoint(
+        index: (j['index'] as num).toInt(), from: (j['from'] as num? ?? 0).toInt(), kind: '${j['kind'] ?? 'exit'}', ref: '${j['ref'] ?? ''}', name: '${j['name'] ?? ''}',
+        to: [for (final x in j['to'] as List? ?? const []) '$x'], road: '${j['road'] ?? ''}', bound: '${j['bound'] ?? ''}', take: j['take'] == true,
+      );
+}
+
 class SpeedLimit {
   const SpeedLimit({required this.kmh, required this.source});
   final int? kmh;
@@ -92,7 +115,7 @@ class NavRoute {
     required this.key, required this.label, required this.distanceM, required this.durationS, required this.coords, required this.steps,
     required this.segS, required this.segCls, required this.segKnown, required this.segWay, required this.delays, required this.ways,
     this.roads = const [], this.signals = 0, this.events = const [], this.limits = const [], this.limitSeg = const [], this.flowRuns = const [],
-    this.flowKnownM = 0, this.alsoShortest = false, this.estimate = '',
+    this.flowKnownM = 0, this.alsoShortest = false, this.estimate = '', this.highway = const [],
   });
 
   final String key, label, estimate;
@@ -111,6 +134,7 @@ class NavRoute {
   final List<Map<String, dynamic>> events;
   final List<SpeedLimit> limits;
   final List<FlowRun> flowRuns;
+  final List<HighwayPoint> highway;
   final bool alsoShortest;
 
   double get motorwayM => ways.where((w) => w.highway == 'motorway').fold(0.0, (a, w) => a + w.meters);
@@ -137,6 +161,7 @@ class NavRoute {
       limitSeg: list(lim?['seg'], toInt),
       flowRuns: list(flow?['runs'], (r) => (from: toInt((r as List)[0]), to: toInt(r[1]), level: toInt(r[2]))),
       flowKnownM: toDouble(flow?['knownM']), alsoShortest: j['alsoShortest'] == true,
+      highway: list(j['highway'], (x) => HighwayPoint.fromJson((x as Map).cast<String, dynamic>())),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/highway.dart';
 import '../../core/navigation_engine.dart';
 import '../../core/voice.dart';
 import '../../state/app_model.dart';
@@ -51,7 +52,7 @@ class _NavViewState extends State<NavView> {
             ),
           ),
         ),
-      Positioned(top: pad.top + 8, left: 10, right: 10, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: _Banner(p)))),
+      Positioned(top: pad.top + 8, left: 10, right: 10, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Column(mainAxisSize: MainAxisSize.min, children: [_Banner(p), if (app.settings.highway) _Highway(p)])))),
       // 由下往上排：面板變高（例如多一行說明）時，上面的東西跟著往上移
       Positioned(
         left: 0, right: 0, bottom: 0,
@@ -145,6 +146,55 @@ class _Banner extends StatelessWidget {
             if (p.session.gpsLost && st.status != NavStatus.arrived)
               Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [TwIcon('nolocate', size: 20, color: fg), const SizedBox(width: 8), Expanded(child: Text('GPS 訊號中斷，顯示的是最後的位置', style: TextStyle(color: fg, fontSize: 15)))])),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// 國道與快速公路：前方的出口與服務區。點一下看全部。
+class _Highway extends StatelessWidget {
+  const _Highway(this.p);
+  final NavPanel p;
+
+  void _all(BuildContext context) => showGlassSheet<void>(
+        context,
+        (_) => ListenableBuilder(
+          listenable: p,
+          builder: (c, _) {
+            final L = p.disposed ? const <HighwayAhead>[] : p.session.engine.highway, a = AppColors.of(c);
+            return ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(c).bottom + 12), children: [
+              Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Semantics(header: true, child: Text(L.isEmpty ? '前方沒有出口資料' : highwayTitle(L), style: Theme.of(c).textTheme.titleMedium))),
+              for (final x in L) HighwayRow(x, color: a.onGlass, color2: a.onGlass2),
+            ]);
+          },
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context), all = p.session.engine.highway, h = MediaQuery.sizeOf(context).height / MediaQuery.textScalerOf(context).scale(1);
+    final show = highwayPick(all, h >= 740 ? 3 : h >= 640 ? 2 : h >= 480 ? 1 : 0); // 矮螢幕或大字級時少放幾筆，不蓋到車輛
+    if (show.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Glass(
+        radius: 22,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22), onTap: () => _all(context),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 14, 6),
+                child: Row(children: [
+                  Expanded(child: Text(highwayTitle(all), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.onGlass, fontWeight: FontWeight.w700))),
+                  if (all.length > show.length) Text('全部 ${all.length} 個', style: TextStyle(color: c.onGlass2, fontSize: 13)),
+                ]),
+              ),
+              for (final x in show) HighwayRow(x, color: c.onGlass, color2: c.onGlass2),
+            ]),
+          ),
         ),
       ),
     );

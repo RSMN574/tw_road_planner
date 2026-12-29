@@ -18,6 +18,7 @@ class AppSettings extends ChangeNotifier {
     voice = _p.getBool('voice') ?? true;
     headingUp = _p.getBool('headingUp') ?? true;
     tilt = _p.getBool('tilt') ?? true;
+    highway = _p.getBool('highway') ?? true;
     server = _p.getString('server') ?? defaultServer;
     mode = _p.getString('mode') ?? 'car';
     if (mode == 'moto' && (_p.getBool('heavy') ?? false)) setMode('heavy'); // 舊版：重機是機車底下的開關
@@ -31,7 +32,7 @@ class AppSettings extends ChangeNotifier {
 
   final SharedPreferences _p;
   late ThemeMode themeMode;
-  late bool voice, headingUp, tilt, glass;
+  late bool voice, headingUp, tilt, glass, highway;
 
   /// 導航中代表自己的圖標（vehicleArt 的名稱；auto 依交通方式）。
   late String navVehicle;
@@ -100,6 +101,12 @@ class AppSettings extends ChangeNotifier {
   void setTilt(bool v) {
     tilt = v;
     _p.setBool('tilt', v);
+    notifyListeners();
+  }
+
+  void setHighway(bool v) {
+    highway = v;
+    _p.setBool('highway', v);
     notifyListeners();
   }
 

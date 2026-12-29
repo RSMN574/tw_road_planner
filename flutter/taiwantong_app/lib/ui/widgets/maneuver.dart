@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/geo.dart';
+import '../../core/highway.dart';
 import '../../core/nav_route.dart';
 import '../../core/voice.dart';
 import '../format.dart';
@@ -47,6 +48,40 @@ class SignPlate extends StatelessWidget {
         for (final r in step.refs) box(r),
         if (step.to.isNotEmpty) Text('往 ${step.to.join('・')}', style: w),
       ]),
+    );
+  }
+}
+
+/// 前方的一個出口或服務區。
+class HighwayRow extends StatelessWidget {
+  const HighwayRow(this.item, {super.key, required this.color, required this.color2});
+  final HighwayAhead item;
+  final Color color, color2;
+  @override
+  Widget build(BuildContext context) {
+    final x = item.point, sub = x.take ? '從這裡下去' : x.to.isEmpty ? '' : '往 ${x.to.join('・')}', d = fmtDist(item.left);
+    return Semantics(
+      label: [x.isService || x.ref.isEmpty ? '' : '出口 ${x.ref}', x.name, sub, d].where((t) => t.isNotEmpty).join('，'), excludeSemantics: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+        decoration: BoxDecoration(color: x.take ? SignPlate.green.withValues(alpha: 0.22) : null, border: Border(top: BorderSide(color: color.withValues(alpha: 0.14)))),
+        child: Row(children: [
+          Container(
+            constraints: const BoxConstraints(minWidth: 52), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), alignment: Alignment.center,
+            decoration: BoxDecoration(color: x.isService ? const Color(0xff1558c8) : SignPlate.green, borderRadius: BorderRadius.circular(7)),
+            child: Text(x.badge, style: TextStyle(color: Colors.white, fontSize: x.isService ? 12 : 14, height: 1.4, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(x.name.isEmpty ? '出口' : x.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 15, height: 1.25, fontWeight: FontWeight.w600)),
+              if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color2, fontSize: 12, height: 1.25)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Text(d, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700)),
+        ]),
+      ),
     );
   }
 }

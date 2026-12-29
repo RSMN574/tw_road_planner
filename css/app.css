@@ -672,3 +672,16 @@ html[data-theme="dark"] body.ds #navVoicePanel button { background: rgba(255,255
 body.ds.lite { --lg-sheet: var(--lg-solid); --lg-blur: none; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { body.ds { --lg-sheet: var(--lg-solid); --lg-blur: none; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { body.ds { --lg-sheet: var(--lg-solid); } }
+
+/* ---------- v1.29 國道與快速公路：前方出口與服務區 ---------- */
+#navHighway { position: absolute; z-index: 2; left: var(--sp-3); right: var(--sp-3); display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; pointer-events: auto; background: var(--lg-card); color: var(--lg-ink); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); box-shadow: var(--lg-edge), var(--lg-shadow); }
+#navHighway[hidden] { display: none; }
+#navHighway .hw-h { flex: none; display: flex; justify-content: space-between; align-items: center; width: 100%; height: 38px; min-height: 0; margin: 0; padding: 0 16px; border: 0; background: none; color: inherit; font-size: var(--fs-sm); box-shadow: none; text-align: left; }
+#navHighway .hw-h:disabled { opacity: 1; cursor: default; } #navHighway .hw-h span { font-weight: 500; color: var(--lg-ink-2); }
+#navHighway ol { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+#navHighway li { display: flex; align-items: center; gap: 12px; min-height: 46px; box-sizing: border-box; padding: 3px 16px; border-top: 1px solid color-mix(in srgb, var(--lg-ink) 14%, transparent); }
+.hw-b { flex: none; min-width: 52px; box-sizing: border-box; padding: 2px 6px; border-radius: 7px; background: #0B6B3A; color: #fff; font-size: var(--fs-sm); text-align: center; } .hw-service .hw-b { background: #1558C8; font-size: 12px; line-height: 20px; }
+.hw-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; } .hw-t b { font-weight: 600; } .hw-t b, .hw-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hw-t small { color: var(--lg-ink-2); font-size: 12px; }
+.hw-d { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; } .hw-take { background: color-mix(in srgb, #0B6B3A 22%, transparent); }
+@media (min-width: 900px) { #navHighway { right: auto; width: 420px; } }
+body.ds.lite #navHighway { backdrop-filter: none; -webkit-backdrop-filter: none; }
